@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soft Campus Base Palette (Light Mode) -->
+    <color name="background">#EFF2F5</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_alt">#F7F9FB</color>
+    <color name="border">#DCE2E8</color>
+
+    <!-- Primary Brand (ITS Slate Navy) -->
+    <color name="primary">#2B4C7E</color>
+    <color name="primaryVariant">#1F385E</color>
+    <color name="primary_light">#3C639B</color>
+    <color name="primary_soft">#E6EEF8</color>
+    <color name="header_start">#2B4C7E</color>
+    <color name="header_end">#3C639B</color>
+
+    <!-- Text Colors -->
+    <color name="textPrimary">#1E293B</color>
+    <color name="textSecondary">#64748B</color>
+    <color name="textOnPrimary">#FFFFFF</color>
+    <color name="textOnPrimaryMuted">#D6E4F5</color>
+
+    <!-- Semantic Status Colors -->
+    <color name="success">#4F7D67</color>
+    <color name="success_bg">#E6F2EC</color>
+    <color name="warning">#C5862A</color>
+    <color name="warning_bg">#FDF3E3</color>
+    <color name="danger">#BD544E</color>
+    <color name="danger_bg">#FCEBE9</color>
+
+    <!-- Overlays -->
+    <color name="overlay_dark">#B815191E</color>
+    <color name="chip_unselected_bg">#FFFFFF</color>
+    <color name="chip_selected_bg">#2B4C7E</color>
+    <color name="chip_selected_text">#FFFFFF</color>
+</resources>

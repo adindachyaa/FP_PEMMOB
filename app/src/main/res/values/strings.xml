@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LaporLens ITS</string>
+    <string name="tagline">Bukti Laporan Fasilitas Berbasis Sensor</string>
+    <string name="its_phone">0315994251</string>
+</resources>

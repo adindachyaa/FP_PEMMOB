@@ -1,0 +1,71 @@
+package com.its.laporlens.utils;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+public class SessionManager {
+    private static final String PREF_NAME = "LaporLensPrefs";
+    private static final String KEY_IS_LOGGED_IN = "is_logged_in";
+    private static final String KEY_NRP = "nrp";
+    private static final String KEY_NAMA = "nama";
+    private static final String KEY_DEPARTEMEN = "departemen";
+    private static final String KEY_LAST_CATEGORY_FILTER = "last_category_filter";
+    private static final String KEY_AUTO_DARK_MODE = "auto_dark_mode";
+
+    private final SharedPreferences pref;
+    private final SharedPreferences.Editor editor;
+
+    public SessionManager(Context context) {
+        pref = context.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        editor = pref.edit();
+    }
+
+    public void createLoginSession(String nrp, String nama, String departemen) {
+        editor.putBoolean(KEY_IS_LOGGED_IN, true);
+        editor.putString(KEY_NRP, nrp != null ? nrp : "");
+        editor.putString(KEY_NAMA, nama != null ? nama : "Mahasiswa ITS");
+        editor.putString(KEY_DEPARTEMEN, departemen != null ? departemen : "ITS Surabaya");
+        editor.apply();
+    }
+
+    public boolean isLoggedIn() {
+        return pref.getBoolean(KEY_IS_LOGGED_IN, false);
+    }
+
+    public void logoutUser() {
+        boolean autoDark = isAutoDarkMode();
+        editor.clear();
+        editor.putBoolean(KEY_AUTO_DARK_MODE, autoDark);
+        editor.apply();
+    }
+
+    public String getNrp() {
+        return pref.getString(KEY_NRP, "");
+    }
+
+    public String getNama() {
+        return pref.getString(KEY_NAMA, "Mahasiswa ITS");
+    }
+
+    public String getDepartemen() {
+        return pref.getString(KEY_DEPARTEMEN, "ITS Surabaya");
+    }
+
+    public void setLastCategoryFilter(String category) {
+        editor.putString(KEY_LAST_CATEGORY_FILTER, category != null ? category : "Semua");
+        editor.apply();
+    }
+
+    public String getLastCategoryFilter() {
+        return pref.getString(KEY_LAST_CATEGORY_FILTER, "Semua");
+    }
+
+    public void setAutoDarkMode(boolean enabled) {
+        editor.putBoolean(KEY_AUTO_DARK_MODE, enabled);
+        editor.apply();
+    }
+
+    public boolean isAutoDarkMode() {
+        return pref.getBoolean(KEY_AUTO_DARK_MODE, false);
+    }
+}

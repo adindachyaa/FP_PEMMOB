@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Outer soft badge ring -->
+    <path
+        android:fillColor="#26FFFFFF"
+        android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
+    <!-- Camera lens + location pin fusion -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,10 C17.37,10 12,15.37 12,22 C12,29.5 22.2,37.8 23.3,38.7 C23.7,39 24.3,39 24.7,38.7 C25.8,37.8 36,29.5 36,22 C36,15.37 30.63,10 24,10 Z M24,28 C20.69,28 18,25.31 18,22 C18,18.69 20.69,16 24,16 C27.31,16 30,18.69 30,22 C30,25.31 27.31,28 24,28 Z" />
+    <!-- Inner aperture dot -->
+    <path
+        android:fillColor="#E6EEF8"
+        android:pathData="M24,18.5 A3.5,3.5 0 1,1 23.99,18.5 Z" />
+</vector>

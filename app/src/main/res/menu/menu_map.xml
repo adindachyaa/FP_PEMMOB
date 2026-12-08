@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_my_location"
+        android:icon="@drawable/ic_my_location"
+        android:title="Fokus Lokasi Saya"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_map_standard"
+        android:title="Peta Standar (MAPNIK)"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_map_topo"
+        android:title="Peta Topografi (OpenTopo)"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_map_alt"
+        android:title="Peta Alternatif (Cycle/Topo)"
+        app:showAsAction="never" />
+</menu>

@@ -1,0 +1,18 @@
+# Rahasia & konfigurasi lokal (WAJIB agar GEMINI_API_KEY tidak ikut ter-upload)
+local.properties
+
+# Hasil build & cache Gradle / Android Studio
+*.iml
+.gradle/
+.idea/
+build/
+app/build/
+captures/
+.cxx/
+.externalNativeBuild/
+*.apk
+*.aab
+
+# File materi kuliah di root folder
+/*.pdf
+/*.pptx

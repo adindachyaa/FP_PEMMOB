@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soft Campus Base Palette (Dark Mode) -->
+    <color name="background">#15191E</color>
+    <color name="surface">#1F252D</color>
+    <color name="surface_alt">#262E38</color>
+    <color name="border">#2E3640</color>
+
+    <!-- Primary Brand (Soft Slate Navy Night) -->
+    <color name="primary">#7FA4D4</color>
+    <color name="primaryVariant">#2B4C7E</color>
+    <color name="primary_light">#4A72A8</color>
+    <color name="primary_soft">#1E2B3D</color>
+    <color name="header_start">#1D3252</color>
+    <color name="header_end">#2B4C7E</color>
+
+    <!-- Text Colors -->
+    <color name="textPrimary">#EDF2F7</color>
+    <color name="textSecondary">#94A3B8</color>
+    <color name="textOnPrimary">#FFFFFF</color>
+    <color name="textOnPrimaryMuted">#CBD9EC</color>
+
+    <!-- Semantic Status Colors -->
+    <color name="success">#6BA387</color>
+    <color name="success_bg">#1A2E24</color>
+    <color name="warning">#E0A346</color>
+    <color name="warning_bg">#352916</color>
+    <color name="danger">#DF736D</color>
+    <color name="danger_bg">#381E1D</color>
+
+    <!-- Overlays -->
+    <color name="overlay_dark">#CC0E1217</color>
+    <color name="chip_unselected_bg">#1F252D</color>
+    <color name="chip_selected_bg">#7FA4D4</color>
+    <color name="chip_selected_text">#15191E</color>
+</resources>

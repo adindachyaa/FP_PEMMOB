@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="88dp"
+    android:height="88dp"
+    android:viewportWidth="88"
+    android:viewportHeight="88">
+    <!-- Soft outer circle -->
+    <path
+        android:fillColor="@color/primary_soft"
+        android:pathData="M44,4 A40,40 0 1,1 43.99,4 Z" />
+    <!-- Clipboard body -->
+    <path
+        android:fillColor="@color/surface"
+        android:strokeColor="@color/primary"
+        android:strokeWidth="2.5"
+        android:pathData="M28,22 H60 A4,4 0 0,1 64,26 V66 A4,4 0 0,1 60,70 H28 A4,4 0 0,1 24,66 V26 A4,4 0 0,1 28,22 Z" />
+    <!-- Clipboard clip -->
+    <path
+        android:fillColor="@color/primary"
+        android:pathData="M36,18 H52 A3,3 0 0,1 55,21 V25 H33 V21 A3,3 0 0,1 36,18 Z" />
+    <!-- Camera/lens badge inside clipboard -->
+    <path
+        android:fillColor="@color/primary_soft"
+        android:pathData="M44,33 A10,10 0 1,1 43.99,33 Z" />
+    <path
+        android:fillColor="@color/primary"
+        android:pathData="M44,37 A6,6 0 1,1 43.99,37 Z" />
+    <!-- Lines below lens -->
+    <path
+        android:fillColor="@color/border"
+        android:pathData="M32,57 H56 V60 H32 Z M36,63 H52 V65.5 H36 Z" />
+</vector>
