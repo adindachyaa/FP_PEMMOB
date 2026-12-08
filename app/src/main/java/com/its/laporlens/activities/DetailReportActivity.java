@@ -35,8 +35,8 @@ public class DetailReportActivity extends AppCompatActivity {
     private ImageView imgPhoto;
     private TextView txtReportIdBadge, txtDetCloudBadge, txtStatus, txtUrgency, txtCategory, txtTitle, txtDesc;
     private TextView txtDetReporter, txtDetTime, txtDetAddr;
-    private TextView txtDetGps, txtDetMock, txtDetCompass, txtDetCompassDir;
-    private TextView txtDetTilt, txtDetTiltAngles, txtDetLight, txtDetLightCond, txtDetWeather;
+    private TextView txtDetGps, txtDetMock;
+    private TextView txtDetLight, txtDetLightCond, txtDetWeather;
     private TextView txtDetAi, txtDetFollowUp;
     private Button btnSyncCloudDetail;
 
@@ -88,7 +88,12 @@ public class DetailReportActivity extends AppCompatActivity {
         findViewById(R.id.btnMapExternal).setOnClickListener(v -> openExternalMaps());
         findViewById(R.id.btnCall).setOnClickListener(v -> dialItsFacilityManager());
         findViewById(R.id.btnPdf).setOnClickListener(v -> exportCurrentPdf());
-        btnSyncCloudDetail.setOnClickListener(v -> syncCurrentReportToCloud());
+        if (session.isAdmin()) {
+            btnSyncCloudDetail.setVisibility(View.VISIBLE);
+            btnSyncCloudDetail.setOnClickListener(v -> syncCurrentReportToCloud());
+        } else {
+            btnSyncCloudDetail.setVisibility(View.GONE);
+        }
     }
 
     private void bindViews() {
@@ -107,10 +112,6 @@ public class DetailReportActivity extends AppCompatActivity {
 
         txtDetGps = findViewById(R.id.txtDetGps);
         txtDetMock = findViewById(R.id.txtDetMock);
-        txtDetCompass = findViewById(R.id.txtDetCompass);
-        txtDetCompassDir = findViewById(R.id.txtDetCompassDir);
-        txtDetTilt = findViewById(R.id.txtDetTilt);
-        txtDetTiltAngles = findViewById(R.id.txtDetTiltAngles);
         txtDetLight = findViewById(R.id.txtDetLight);
         txtDetLightCond = findViewById(R.id.txtDetLightCond);
         txtDetWeather = findViewById(R.id.txtDetWeather);
@@ -176,15 +177,6 @@ public class DetailReportActivity extends AppCompatActivity {
             txtDetMock.setTextColor(ContextCompat.getColor(this, R.color.success));
         }
 
-        txtDetCompass.setText(String.format(Locale.US, "%.1f°", report.getAzimuth()));
-        txtDetCompassDir.setText(String.format(Locale.US, "%s (%s)",
-                SensorSnapshotHelper.getCompassDirection(report.getAzimuth()),
-                SensorSnapshotHelper.getCompassShort(report.getAzimuth())));
-
-        String tiltLabel = SensorSnapshotHelper.classifyTilt(report.getPitch());
-        txtDetTilt.setText(tiltLabel + " (" + (report.isStable() ? "Stabil" : "Goyang") + ")");
-        txtDetTiltAngles.setText(String.format(Locale.US, "Pitch %.1f° • Roll %.1f°", report.getPitch(), report.getRoll()));
-
         txtDetLight.setText(String.format(Locale.US, "%.1f Lux", report.getLightLux()));
         String lightCond = report.getLightCondition() != null ? report.getLightCondition()
                 : SensorSnapshotHelper.classifyLight(report.getLightLux());
@@ -225,7 +217,7 @@ public class DetailReportActivity extends AppCompatActivity {
     }
 
     private void syncCurrentReportToCloud() {
-        if (report == null) return;
+        if (report == null || !session.isAdmin()) return;
         String url = session.getSheetsWebhookUrl();
         if (url == null || url.trim().isEmpty()) {
             Toast.makeText(this, "Atur URL Google Apps Script di menu Profil Dashboard terlebih dahulu", Toast.LENGTH_LONG).show();

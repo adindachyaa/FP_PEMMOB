@@ -16,7 +16,6 @@ import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.its.laporlens.R;
 import com.its.laporlens.models.Report;
-import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.ImageUtils;
 
 import java.util.List;
@@ -43,8 +42,6 @@ public class ReportAdapter extends ArrayAdapter<Report> {
         TextView txtTitle;
         TextView txtCategory;
         TextView txtLocation;
-        TextView txtPillCompass;
-        TextView txtPillLux;
         ImageView imgPillGps;
         TextView txtPillGps;
     }
@@ -65,8 +62,6 @@ public class ReportAdapter extends ArrayAdapter<Report> {
             holder.txtTitle = convertView.findViewById(R.id.txtTitle);
             holder.txtCategory = convertView.findViewById(R.id.txtCategory);
             holder.txtLocation = convertView.findViewById(R.id.txtLocation);
-            holder.txtPillCompass = convertView.findViewById(R.id.txtPillCompass);
-            holder.txtPillLux = convertView.findViewById(R.id.txtPillLux);
             holder.imgPillGps = convertView.findViewById(R.id.imgPillGps);
             holder.txtPillGps = convertView.findViewById(R.id.txtPillGps);
             convertView.setTag(holder);
@@ -124,11 +119,7 @@ public class ReportAdapter extends ArrayAdapter<Report> {
                 holder.txtLocation.setText("Area Kampus ITS Surabaya");
             }
 
-            // 3 Sensor Pills
-            String compassShort = SensorSnapshotHelper.getCompassShort(report.getAzimuth());
-            holder.txtPillCompass.setText(String.format(Locale.US, "%.0f° %s", report.getAzimuth(), compassShort));
-            holder.txtPillLux.setText(String.format(Locale.US, "%.0f Lux", report.getLightLux()));
-
+            // Sensor Pill (GPS)
             if (report.isMockLocation()) {
                 holder.txtPillGps.setText("MOCK GPS");
                 holder.txtPillGps.setTextColor(ContextCompat.getColor(ctx, R.color.danger));

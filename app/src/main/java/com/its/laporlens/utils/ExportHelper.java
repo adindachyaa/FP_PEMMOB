@@ -57,7 +57,7 @@ public class ExportHelper {
                 File file = new File(dir, fileName);
 
                 try (FileWriter writer = new FileWriter(file)) {
-                    writer.append("ID,Pelapor,NRP,Judul,Kategori,Urgensi,Status,Waktu,Latitude,Longitude,Akurasi_m,Mock_GPS,Azimuth,Pitch,Roll,Lux,Kondisi_Cahaya,Stabil,Cuaca,Cloud_Sync,Alamat,Catatan_AI,Tindak_Lanjut\n");
+                    writer.append("ID,Pelapor,NRP,Judul,Kategori,Urgensi,Status,Waktu,Latitude,Longitude,Akurasi_m,Mock_GPS,Lux,Kondisi_Cahaya,Cuaca,Cloud_Sync,Alamat,Catatan_AI,Tindak_Lanjut\n");
                     for (Report r : reports) {
                         writer.append(String.valueOf(r.getId())).append(",");
                         writer.append(csvEscape(r.getReporterName())).append(",");
@@ -71,12 +71,8 @@ public class ExportHelper {
                         writer.append(String.format(Locale.US, "%.6f", r.getLongitude())).append(",");
                         writer.append(String.format(Locale.US, "%.1f", r.getGpsAccuracy())).append(",");
                         writer.append(r.isMockLocation() ? "Ya" : "Tidak").append(",");
-                        writer.append(String.format(Locale.US, "%.1f", r.getAzimuth())).append(",");
-                        writer.append(String.format(Locale.US, "%.1f", r.getPitch())).append(",");
-                        writer.append(String.format(Locale.US, "%.1f", r.getRoll())).append(",");
                         writer.append(String.format(Locale.US, "%.1f", r.getLightLux())).append(",");
                         writer.append(csvEscape(r.getLightCondition())).append(",");
-                        writer.append(r.isStable() ? "Stabil" : "Goyang").append(",");
                         writer.append(csvEscape(r.getWeatherInfo())).append(",");
                         writer.append(r.isSynced() ? "Ya" : "Belum").append(",");
                         writer.append(csvEscape(r.getAddress())).append(",");
@@ -111,8 +107,9 @@ public class ExportHelper {
 
                 // Header Banner Deep Marine + Coral Strip
                 paint.setColor(Color.parseColor("#1D3557"));
+                paint.setColor(Color.parseColor("#0B2B30"));
                 canvas.drawRect(0, 0, 595, 82, paint);
-                paint.setColor(Color.parseColor("#C85A32"));
+                paint.setColor(Color.parseColor("#0C7A7F"));
                 canvas.drawRect(0, 82, 595, 86, paint);
 
                 paint.setColor(Color.WHITE);
@@ -122,19 +119,31 @@ public class ExportHelper {
 
                 paint.setTextSize(10.5f);
                 paint.setFakeBoldText(false);
-                paint.setColor(Color.parseColor("#D2E4EC"));
-                canvas.drawText("Terverifikasi 4 Sensor Kontekstual, Cuaca Real-Time & Analisis Gemini AI", 36, 60, paint);
+                paint.setColor(Color.parseColor("#CCFBF1"));
+                canvas.drawText("Terverifikasi Sensor Kontekstual, Cuaca Real-Time & Watermark Forensik", 36, 60, paint);
 
                 int y = 108;
 
-                // Foto Laporan (sudah memiliki watermark forensik permanen)
-                Bitmap photo = ImageUtils.decodeSampledBitmap(report.getPhotoPath(), 520, 260);
+                // Foto Laporan (fit-center proporsional agar tidak melar/ter-stretch)
+                Bitmap photo = ImageUtils.decodeSampledBitmap(report.getPhotoPath(), 1200, 1200);
                 if (photo != null) {
-                    RectF dest = new RectF(36, y, 559, y + 195);
+                    final float boxW = 523f;
+                    final float boxH = 220f;
+                    paint.setColor(Color.parseColor("#EDF7F7"));
+                    canvas.drawRoundRect(new RectF(36, y, 36 + boxW, y + boxH), 10, 10, paint);
+
+                    float scale = Math.min(boxW / photo.getWidth(), boxH / photo.getHeight());
+                    float drawW = photo.getWidth() * scale;
+                    float drawH = photo.getHeight() * scale;
+                    float left = 36 + (boxW - drawW) / 2f;
+                    float top = y + (boxH - drawH) / 2f;
+                    RectF dest = new RectF(left, top, left + drawW, top + drawH);
                     Rect src = new Rect(0, 0, photo.getWidth(), photo.getHeight());
-                    canvas.drawBitmap(photo, src, dest, null);
+                    Paint photoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                    photoPaint.setFilterBitmap(true);
+                    canvas.drawBitmap(photo, src, dest, photoPaint);
                     photo.recycle();
-                    y += 212;
+                    y += (int) boxH + 18;
                 }
 
                 // Judul & Info
@@ -210,17 +219,6 @@ public class ExportHelper {
                         "• GPS: %.6f, %.6f (Akurasi ±%.1fm) — %s",
                         report.getLatitude(), report.getLongitude(), report.getGpsAccuracy(),
                         report.isMockLocation() ? "TERINDIKASI MOCK GPS" : "Lokasi Asli"), 50, y, paint);
-                y += 17;
-
-                canvas.drawText(String.format(Locale.US,
-                        "• Arah Bidik (Kompas): %.1f° (%s)",
-                        report.getAzimuth(), SensorSnapshotHelper.getCompassDirection(report.getAzimuth())), 50, y, paint);
-                y += 17;
-
-                canvas.drawText(String.format(Locale.US,
-                        "• Kemiringan Kamera: Pitch %.1f° (%s) | Roll %.1f° | %s",
-                        report.getPitch(), SensorSnapshotHelper.classifyTilt(report.getPitch()),
-                        report.getRoll(), report.isStable() ? "Stabil" : "Goyang"), 50, y, paint);
                 y += 17;
 
                 canvas.drawText(String.format(Locale.US,

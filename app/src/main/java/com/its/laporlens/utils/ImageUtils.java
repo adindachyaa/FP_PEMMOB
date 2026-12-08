@@ -76,8 +76,6 @@ public class ImageUtils {
             double lng,
             double accuracy,
             boolean isMock,
-            double azimuth,
-            double pitch,
             double lux,
             String weatherShort,
             WatermarkCallback callback
@@ -113,14 +111,14 @@ public class ImageUtils {
                 bgPaint.setColor(Color.argb(198, 18, 24, 32));
                 canvas.drawRect(0, top, w, h, bgPaint);
 
-                // Garis aksen terracotta coral di tepi atas watermark
+                // Garis aksen teal di tepi atas watermark (Stitch Teal theme)
                 Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                accentPaint.setColor(Color.parseColor("#C85A32"));
+                accentPaint.setColor(Color.parseColor("#0C7A7F"));
                 canvas.drawRect(0, top, w, top + Math.max(3f, 4f * scale), accentPaint);
 
                 float padX = 20f * scale;
                 Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                titlePaint.setColor(Color.parseColor("#F5A97F"));
+                titlePaint.setColor(Color.parseColor("#CCFBF1"));
                 titlePaint.setTextSize(17f * scale);
                 titlePaint.setFakeBoldText(true);
 
@@ -136,10 +134,9 @@ public class ImageUtils {
                 String weatherText = (weatherShort != null && !weatherShort.isEmpty()) ? "  •  " + weatherShort : "";
                 String line1 = String.format(Locale.US, "%s%s", timestamp != null ? timestamp : "-", weatherText);
                 String line2 = String.format(Locale.US,
-                        "GPS %.5f, %.5f (±%.0fm %s)  |  %.0f° %s  |  %.0f Lux  |  %s",
+                        "GPS %.5f, %.5f (±%.0fm %s)  |  %.0f Lux (%s)",
                         lat, lng, accuracy, isMock ? "MOCK!" : "Asli",
-                        azimuth, SensorSnapshotHelper.getCompassShort(azimuth),
-                        lux, SensorSnapshotHelper.classifyTilt(pitch));
+                        lux, SensorSnapshotHelper.classifyLight(lux));
 
                 canvas.drawText(headerText, padX, top + 28f * scale, titlePaint);
                 canvas.drawText(line1, padX, top + 56f * scale, linePaint);

@@ -72,9 +72,9 @@ public class AiReportAnalyzer {
                     return;
                 }
 
-                String tiltLabel = SensorSnapshotHelper.classifyTilt(pitch);
+                String tiltLabel = "Sejajar";
                 String lightLabel = SensorSnapshotHelper.classifyLight(lux);
-                String compassDir = SensorSnapshotHelper.getCompassDirection(azimuth);
+                String compassDir = "-";
                 String safeAddr = (address != null && !address.trim().isEmpty()) ? address : "Area Kampus ITS Surabaya";
                 String safeWeather = (weatherInfo != null && !weatherInfo.trim().isEmpty()) ? weatherInfo : "Tidak tersedia";
 
@@ -287,9 +287,9 @@ public class AiReportAnalyzer {
             String address, String weatherInfo, double avgBrightness,
             AiCallback callback
     ) {
-        String tiltLabel = SensorSnapshotHelper.classifyTilt(pitch);
+        String tiltLabel = "Sejajar";
         String lightLabel = SensorSnapshotHelper.classifyLight(lux);
-        String dirLabel = SensorSnapshotHelper.getCompassDirection(azimuth);
+        String dirLabel = "-";
         String safeAddr = (address != null && !address.trim().isEmpty()) ? address : "area Kampus ITS Surabaya";
         String weatherClause = (weatherInfo != null && !weatherInfo.trim().isEmpty())
                 ? " Kondisi cuaca tercatat " + weatherInfo + "." : "";

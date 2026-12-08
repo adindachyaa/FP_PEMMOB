@@ -118,7 +118,9 @@ public class MainActivity extends AppCompatActivity {
         String firstName = (fullName != null && !fullName.trim().isEmpty())
                 ? fullName.trim().split("\\s+")[0] : "Mahasiswa";
         txtGreeting.setText("Halo, " + firstName);
-        txtUserSub.setText(session.getNrp() + " • " + session.getDepartemen());
+        txtUserSub.setText(session.isAdmin()
+                ? "ADMIN • " + session.getDepartemen()
+                : session.getNrp() + " • " + session.getDepartemen());
 
         // Stat Counters + Interactive Filter Cards
         txtTotal = findViewById(R.id.txtTotal);
@@ -170,6 +172,13 @@ public class MainActivity extends AppCompatActivity {
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < filteredReports.size()) {
                 Report target = filteredReports.get(position);
+                boolean canDelete = session.isAdmin()
+                        || (target.getReporterNrp() != null && target.getReporterNrp().equals(session.getNrp()));
+                if (!canDelete) {
+                    Toast.makeText(MainActivity.this,
+                            "Hanya pelapor atau Admin yang dapat menghapus laporan ini", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("Hapus Laporan?")
                         .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari database lokal.")
@@ -187,13 +196,22 @@ public class MainActivity extends AppCompatActivity {
         // Header & Dock Actions
         findViewById(R.id.btnProfile).setOnClickListener(v -> showProfileDialog());
         findViewById(R.id.btnQuickAiChat).setOnClickListener(v -> startActivity(new Intent(this, AiChatbotActivity.class)));
-        findViewById(R.id.btnQuickCloudSync).setOnClickListener(v -> triggerQuickCloudSync());
+        View btnQuickCloudSync = findViewById(R.id.btnQuickCloudSync);
+        View cardAiSummary = findViewById(R.id.cardAiSummary);
+        if (session.isAdmin()) {
+            btnQuickCloudSync.setVisibility(View.VISIBLE);
+            btnQuickCloudSync.setOnClickListener(v -> triggerQuickCloudSync());
+            cardAiSummary.setVisibility(View.VISIBLE);
+            cardAiSummary.setOnClickListener(v -> showAiExecutiveSummaryDialog());
+        } else {
+            btnQuickCloudSync.setVisibility(View.GONE);
+            cardAiSummary.setVisibility(View.GONE);
+        }
         findViewById(R.id.btnQuickExport).setOnClickListener(v -> showExportDialog());
         findViewById(R.id.btnExport).setOnClickListener(v -> showExportDialog());
         findViewById(R.id.btnMap).setOnClickListener(v -> startActivity(new Intent(this, MapActivity.class)));
         findViewById(R.id.btnAdd).setOnClickListener(v -> startActivity(new Intent(this, CreateReportActivity.class)));
         findViewById(R.id.btnEmptyCreate).setOnClickListener(v -> startActivity(new Intent(this, CreateReportActivity.class)));
-        findViewById(R.id.cardAiSummary).setOnClickListener(v -> showAiExecutiveSummaryDialog());
         findViewById(R.id.layoutWeatherBar).setOnClickListener(v -> refreshWeatherNow());
 
         setupGpsAndWeather();
@@ -432,6 +450,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAiExecutiveSummaryDialog() {
+        if (!session.isAdmin()) return;
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_ai_summary, null);
         AlertDialog dialog = new AlertDialog.Builder(this).setView(view).create();
 
@@ -534,6 +553,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void triggerQuickCloudSync() {
+        if (!session.isAdmin()) return;
         String url = session.getSheetsWebhookUrl();
         if (url == null || url.trim().isEmpty()) {
             Toast.makeText(this, "Masukkan URL Google Apps Script di menu Profil terlebih dahulu", Toast.LENGTH_LONG).show();
@@ -544,6 +564,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void syncAllUnsyncedReports(String url) {
+        String urlErr = GoogleSheetsHelper.validateWebhookUrl(url);
+        if (urlErr != null) {
+            Toast.makeText(this, urlErr, Toast.LENGTH_LONG).show();
+            return;
+        }
         int unsyncedCount = 0;
         for (Report r : allReports) {
             if (!r.isSynced()) unsyncedCount++;
@@ -581,9 +606,16 @@ public class MainActivity extends AppCompatActivity {
         TextInputEditText editSheetsUrl = view.findViewById(R.id.editSheetsUrl);
 
         txtName.setText(session.getNama());
-        txtNrp.setText("NRP: " + session.getNrp());
+        txtNrp.setText(session.isAdmin()
+                ? "ID Admin: " + session.getNrp() + " • Role: Admin Pengelola"
+                : "NRP: " + session.getNrp() + " • Role: Mahasiswa");
         txtDept.setText(session.getDepartemen());
         editSheetsUrl.setText(session.getSheetsWebhookUrl());
+
+        View layoutSheetsSection = view.findViewById(R.id.layoutSheetsSection);
+        if (layoutSheetsSection != null) {
+            layoutSheetsSection.setVisibility(session.isAdmin() ? View.VISIBLE : View.GONE);
+        }
 
         if (!autoDarkHelper.isSupported()) {
             txtAutoDarkHint.setText("Sensor cahaya tidak tersedia di perangkat ini");

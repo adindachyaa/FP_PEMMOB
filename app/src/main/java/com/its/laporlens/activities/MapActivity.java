@@ -230,19 +230,7 @@ public class MapActivity extends AppCompatActivity {
 
             GeoPoint point = new GeoPoint(r.getLatitude(), r.getLongitude());
 
-            // 1. Polygon Kerucut Arah Pandang (FOV Cone): 40m, sudut buka ±25° (50°)
-            List<GeoPoint> conePoints = GeoMathHelper.calculateFOVPolygon(
-                    r.getLatitude(), r.getLongitude(), r.getAzimuth(), 40.0, 50.0
-            );
-            Polygon cone = new Polygon(map);
-            cone.setPoints(conePoints);
-            cone.getFillPaint().setColor(Color.parseColor("#40256D7B"));
-            cone.getOutlinePaint().setColor(Color.parseColor("#1D3557"));
-            cone.getOutlinePaint().setStrokeWidth(2.5f);
-            cone.setTitle("Arah Bidik: " + String.format(Locale.US, "%.0f°", r.getAzimuth()));
-            map.getOverlays().add(cone);
-
-            // 2. Marker Laporan
+            // Marker Laporan
             Marker marker = new Marker(map);
             marker.setPosition(point);
             marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
@@ -292,9 +280,7 @@ public class MapActivity extends AppCompatActivity {
         }
 
         txtMapSensor.setText(String.format(Locale.US,
-                "Arah: %.0f° (%s) • %.0f Lux (%s)",
-                r.getAzimuth(),
-                SensorSnapshotHelper.getCompassShort(r.getAzimuth()),
+                "Cahaya: %.0f Lux (%s)",
                 r.getLightLux(),
                 r.getLightCondition() != null ? r.getLightCondition() : SensorSnapshotHelper.classifyLight(r.getLightLux())));
 
