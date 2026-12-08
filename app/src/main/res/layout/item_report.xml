@@ -3,9 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:stateListAnimator="@animator/card_hover_lift"
     app:cardBackgroundColor="@color/surface"
-    app:cardCornerRadius="14dp"
-    app:cardElevation="1dp"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="2dp"
+    app:rippleColor="@color/ripple_soft"
     app:strokeColor="@color/border"
     app:strokeWidth="1dp">
 
@@ -139,48 +141,14 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Row: 3 Mini Sensor Metadata Pills -->
+        <!-- Bottom Row: 2 Mini Sensor Metadata Pills -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
-            <!-- Pill 1: Compass -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_sensor_pill"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingStart="6dp"
-                android:paddingTop="5dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:layout_width="12dp"
-                    android:layout_height="12dp"
-                    android:contentDescription="Kompas"
-                    android:src="@drawable/ic_compass"
-                    app:tint="@color/primary" />
-
-                <TextView
-                    android:id="@+id/txtPillCompass"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="180° S"
-                    android:textColor="@color/textPrimary"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Pill 2: Light -->
+            <!-- Pill 1: Light -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

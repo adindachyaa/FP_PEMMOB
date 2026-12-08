@@ -39,9 +39,6 @@ public class AiReportAnalyzer {
     public static void analyzePhotoPath(
             String photoPath,
             double lux,
-            double pitch,
-            double azimuth,
-            boolean isStable,
             boolean isMockGps,
             String address,
             AiCallback callback
@@ -63,7 +60,7 @@ public class AiReportAnalyzer {
 
                 String apiKey = BuildConfig.GEMINI_API_KEY;
                 if (apiKey == null || apiKey.trim().isEmpty()) {
-                    runLocalFallback(lux, pitch, azimuth, isStable, isMockGps, address, avgBrightness, callback);
+                    runLocalFallback(lux, isMockGps, address, avgBrightness, callback);
                     return;
                 }
 
@@ -80,25 +77,22 @@ public class AiReportAnalyzer {
                     conn.setReadTimeout(20000);
                     conn.setDoOutput(true);
 
-                    String tiltLabel = SensorSnapshotHelper.classifyTilt(pitch);
                     String lightLabel = SensorSnapshotHelper.classifyLight(lux);
-                    String compassDir = SensorSnapshotHelper.getCompassDirection(azimuth);
                     String safeAddr = (address != null && !address.trim().isEmpty()) ? address : "Area Kampus ITS Surabaya";
 
                     String prompt = String.format(Locale.US,
                             "Anda adalah asisten pelaporan fasilitas kampus LaporLens ITS. " +
                             "Analisis foto kerusakan/kondisi fasilitas ini bersama metadata sensor: " +
-                            "Cahaya=%.1f Lux (%s), Kemiringan Pitch=%.1f° (%s), Arah Kompas=%.0f° (%s), " +
-                            "Stabil=%s, MockGPS=%s, Lokasi=%s. " +
+                            "Cahaya=%.1f Lux (%s), MockGPS=%s, Lokasi=%s. " +
                             "Pilih suggested_category HANYA salah satu dari: " +
                             "\"Listrik & Lampu\", \"Jalan & Lantai\", \"Sanitasi\", \"Furnitur\", \"Lainnya\". " +
                             "Pilih urgency_level HANYA salah satu dari: \"Ringan\", \"Sedang\", \"Darurat\". " +
                             "Tulis draft_description singkat 2-3 kalimat bahasa Indonesia formal yang objektif. " +
-                            "Tulis consistency_note 1-2 kalimat tentang kecocokan kondisi visual foto dengan data sensor (pencahayaan, sudut kamera, keaslian lokasi). " +
+                            "Tulis consistency_note 1-2 kalimat tentang kecocokan kondisi visual foto dengan data sensor (pencahayaan, keaslian lokasi). " +
                             "Balas HANYA dengan JSON murni tanpa markdown: " +
                             "{\"suggested_category\":\"...\",\"urgency_level\":\"...\",\"draft_description\":\"...\",\"consistency_note\":\"...\"}",
-                            lux, lightLabel, pitch, tiltLabel, azimuth, compassDir,
-                            isStable ? "Ya" : "Tidak", isMockGps ? "Terdeteksi" : "Asli", safeAddr
+                            lux, lightLabel,
+                            isMockGps ? "Terdeteksi" : "Asli", safeAddr
                     );
 
                     JSONObject textPart = new JSONObject();
@@ -159,68 +153,47 @@ public class AiReportAnalyzer {
                         mainHandler.post(() -> callback.onSuccess(category, urgency, description, note, true));
                     } else {
                         Log.w(TAG, "Gemini API HTTP " + responseCode + ", switching to local fallback.");
-                        runLocalFallback(lux, pitch, azimuth, isStable, isMockGps, address, avgBrightness, callback);
+                        runLocalFallback(lux, isMockGps, address, avgBrightness, callback);
                     }
                 } finally {
                     if (conn != null) conn.disconnect();
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Gemini request failed, switching to local fallback.", e);
-                runLocalFallback(lux, pitch, azimuth, isStable, isMockGps, address, 120.0, callback);
+                runLocalFallback(lux, isMockGps, address, 120.0, callback);
             }
         });
     }
 
     private static void runLocalFallback(
             double lux,
-            double pitch,
-            double azimuth,
-            boolean isStable,
             boolean isMockGps,
             String address,
             double avgBrightness,
             AiCallback callback
     ) {
-        String tiltLabel = SensorSnapshotHelper.classifyTilt(pitch);
         String lightLabel = SensorSnapshotHelper.classifyLight(lux);
-        String dirLabel = SensorSnapshotHelper.getCompassDirection(azimuth);
         String safeAddr = (address != null && !address.trim().isEmpty()) ? address : "area Kampus ITS Surabaya";
 
         String category;
         String urgency;
         String desc;
 
-        if (lux < 30.0 || (pitch > 20.0 && avgBrightness < 95.0)) {
+        if (lux < 30.0 || avgBrightness < 70.0) {
             category = "Listrik & Lampu";
             urgency = (lux < 10.0) ? "Darurat" : "Sedang";
             desc = String.format(Locale.US,
                     "Ditemukan kondisi pencahayaan kurang memadai (%.0f Lux / %s) pada fasilitas di %s. " +
-                    "Pengambilan foto dilakukan menghadap arah %s dengan posisi kamera %s. " +
                     "Mohon pengecekan instalasi lampu atau kelistrikan oleh tim sarana ITS.",
-                    lux, lightLabel, safeAddr, dirLabel, tiltLabel.toLowerCase(Locale.US));
-        } else if (pitch < -20.0) {
-            category = "Jalan & Lantai";
-            urgency = "Sedang";
-            desc = String.format(Locale.US,
-                    "Dilaporkan indikasi kerusakan permukaan jalan, paving, atau lantai di sekitar %s. " +
-                    "Foto diambil dari sudut menunduk (%.1f°) menghadap arah %s pada pencahayaan %s. " +
-                    "Disarankan pemeriksaan dan perbaikan demi keselamatan civitas akademika.",
-                    safeAddr, pitch, dirLabel, lightLabel.toLowerCase(Locale.US));
-        } else if (pitch > 20.0) {
-            category = "Listrik & Lampu";
-            urgency = "Sedang";
-            desc = String.format(Locale.US,
-                    "Ditemukan kendala pada fasilitas bagian atas/plafon atau penerangan di %s. " +
-                    "Kamera diarahkan mendongak (%.1f°) ke arah %s dengan intensitas cahaya %.0f Lux. " +
-                    "Mohon tindak lanjut pemeliharaan oleh pengelola gedung.",
-                    safeAddr, pitch, dirLabel, lux);
+                    lux, lightLabel, safeAddr);
         } else {
-            category = "Furnitur";
+            category = "Lainnya";
             urgency = "Ringan";
             desc = String.format(Locale.US,
-                    "Dilaporkan kondisi fasilitas kampus yang memerlukan pemeliharaan di %s. " +
-                    "Dokumentasi diambil sejajar (%.1f°) ke arah %s dalam kondisi pencahayaan %s (%.0f Lux).",
-                    safeAddr, pitch, dirLabel, lightLabel.toLowerCase(Locale.US), lux);
+                    "Dilaporkan kondisi fasilitas kampus yang memerlukan pemeliharaan di %s " +
+                    "dalam kondisi pencahayaan %s (%.0f Lux). " +
+                    "Mohon periksa dan tentukan kategori yang sesuai sebelum menyimpan laporan.",
+                    safeAddr, lightLabel.toLowerCase(Locale.US), lux);
         }
 
         // Validasi konsistensi antara cahaya sensor Lux dan kecerahan piksel foto
@@ -241,12 +214,10 @@ public class AiReportAnalyzer {
                     avgBrightness, lux, lightLabel));
         }
 
-        consistency.append("Sudut kamera ").append(tiltLabel);
-        consistency.append(isStable ? " (stabil)" : " (sedikit goyang)");
         if (isMockGps) {
-            consistency.append(". PERINGATAN: Lokasi Mock GPS terdeteksi!");
+            consistency.append("PERINGATAN: Lokasi Mock GPS terdeteksi!");
         } else {
-            consistency.append(", GPS terverifikasi asli.");
+            consistency.append("GPS terverifikasi asli.");
         }
 
         final String finalNote = consistency.toString();

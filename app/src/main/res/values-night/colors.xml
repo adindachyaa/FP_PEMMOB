@@ -11,8 +11,10 @@
     <color name="primaryVariant">#2B4C7E</color>
     <color name="primary_light">#4A72A8</color>
     <color name="primary_soft">#1E2B3D</color>
-    <color name="header_start">#1D3252</color>
-    <color name="header_end">#2B4C7E</color>
+    <color name="header_start">#14233C</color>
+    <color name="header_mid">#1F375C</color>
+    <color name="header_end">#2D4E82</color>
+    <color name="ripple_soft">#2E7FA4D4</color>
 
     <!-- Text Colors -->
     <color name="textPrimary">#EDF2F7</color>

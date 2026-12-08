@@ -12,6 +12,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.its.laporlens.R;
 import com.its.laporlens.db.DbHelper;
 import com.its.laporlens.utils.SessionManager;
+import com.its.laporlens.utils.UiAnimHelper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -44,6 +45,13 @@ public class LoginActivity extends AppCompatActivity {
 
         btnLogin.setOnClickListener(v -> performLogin());
         txtRegister.setOnClickListener(v -> startActivity(new Intent(this, RegisterActivity.class)));
+
+        UiAnimHelper.animateEntrance(
+                findViewById(R.id.imgLogo),
+                findViewById(R.id.txtTitle),
+                findViewById(R.id.txtSubtitle),
+                findViewById(R.id.cardLogin)
+        );
     }
 
     private void performLogin() {

@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,10 +23,12 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.its.laporlens.R;
 import com.its.laporlens.db.DbHelper;
 import com.its.laporlens.models.Report;
+import com.its.laporlens.models.StatusHistory;
 import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.ExportHelper;
 import com.its.laporlens.utils.ImageUtils;
 
+import java.util.List;
 import java.util.Locale;
 
 public class DetailReportActivity extends AppCompatActivity {
@@ -33,9 +36,10 @@ public class DetailReportActivity extends AppCompatActivity {
     private ImageView imgPhoto;
     private TextView txtReportIdBadge, txtStatus, txtUrgency, txtCategory, txtTitle, txtDesc;
     private TextView txtDetReporter, txtDetTime, txtDetAddr;
-    private TextView txtDetGps, txtDetMock, txtDetCompass, txtDetCompassDir;
-    private TextView txtDetTilt, txtDetTiltAngles, txtDetLight, txtDetLightCond;
+    private TextView txtDetGps, txtDetMock;
+    private TextView txtDetLight, txtDetLightCond;
     private TextView txtDetAi, txtDetFollowUp;
+    private LinearLayout layoutStatusHistory;
 
     private DbHelper db;
     private Report report;
@@ -94,15 +98,12 @@ public class DetailReportActivity extends AppCompatActivity {
 
         txtDetGps = findViewById(R.id.txtDetGps);
         txtDetMock = findViewById(R.id.txtDetMock);
-        txtDetCompass = findViewById(R.id.txtDetCompass);
-        txtDetCompassDir = findViewById(R.id.txtDetCompassDir);
-        txtDetTilt = findViewById(R.id.txtDetTilt);
-        txtDetTiltAngles = findViewById(R.id.txtDetTiltAngles);
         txtDetLight = findViewById(R.id.txtDetLight);
         txtDetLightCond = findViewById(R.id.txtDetLightCond);
 
         txtDetAi = findViewById(R.id.txtDetAi);
         txtDetFollowUp = findViewById(R.id.txtDetFollowUp);
+        layoutStatusHistory = findViewById(R.id.layoutStatusHistory);
     }
 
     private void loadReportData() {
@@ -156,15 +157,6 @@ public class DetailReportActivity extends AppCompatActivity {
             txtDetMock.setTextColor(ContextCompat.getColor(this, R.color.success));
         }
 
-        txtDetCompass.setText(String.format(Locale.US, "%.1f°", report.getAzimuth()));
-        txtDetCompassDir.setText(String.format(Locale.US, "%s (%s)",
-                SensorSnapshotHelper.getCompassDirection(report.getAzimuth()),
-                SensorSnapshotHelper.getCompassShort(report.getAzimuth())));
-
-        String tiltLabel = SensorSnapshotHelper.classifyTilt(report.getPitch());
-        txtDetTilt.setText(tiltLabel + " (" + (report.isStable() ? "Stabil" : "Goyang") + ")");
-        txtDetTiltAngles.setText(String.format(Locale.US, "Pitch %.1f° • Roll %.1f°", report.getPitch(), report.getRoll()));
-
         txtDetLight.setText(String.format(Locale.US, "%.1f Lux", report.getLightLux()));
         String lightCond = report.getLightCondition() != null ? report.getLightCondition()
                 : SensorSnapshotHelper.classifyLight(report.getLightLux());
@@ -188,6 +180,7 @@ public class DetailReportActivity extends AppCompatActivity {
         }
 
         // Load Hero Photo Async
+        renderStatusHistory();
         if (report.getPhotoPath() != null && !report.getPhotoPath().isEmpty()) {
             ImageUtils.loadBitmapAsync(report.getPhotoPath(), 1080, 720, false, bitmap -> {
                 if (bitmap != null) {
@@ -197,6 +190,78 @@ public class DetailReportActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    private void renderStatusHistory() {
+        layoutStatusHistory.removeAllViews();
+        List<StatusHistory> history = db.getStatusHistory(reportId);
+        float d = getResources().getDisplayMetrics().density;
+
+        if (history.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Belum ada riwayat status.");
+            empty.setTextSize(12f);
+            empty.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
+            layoutStatusHistory.addView(empty);
+            return;
+        }
+
+        // Tampilkan dari yang terbaru di atas (timeline).
+        for (int i = history.size() - 1; i >= 0; i--) {
+            StatusHistory h = history.get(i);
+            boolean latest = (i == history.size() - 1);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowParams.bottomMargin = Math.round(10 * d);
+            row.setLayoutParams(rowParams);
+
+            TextView dot = new TextView(this);
+            dot.setText("\u25CF");
+            dot.setTextSize(latest ? 16f : 12f);
+            dot.setTextColor(ContextCompat.getColor(this, statusColor(h.getStatus())));
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
+                    Math.round(22 * d), LinearLayout.LayoutParams.WRAP_CONTENT);
+            dot.setLayoutParams(dotParams);
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView title = new TextView(this);
+            title.setText(h.getStatus() + (latest ? "  (terkini)" : ""));
+            title.setTextSize(13f);
+            title.setTypeface(null, android.graphics.Typeface.BOLD);
+            title.setTextColor(ContextCompat.getColor(this, statusColor(h.getStatus())));
+            col.addView(title);
+
+            TextView meta = new TextView(this);
+            String by = (h.getChangedBy() != null && !h.getChangedBy().isEmpty()) ? " \u2022 oleh " + h.getChangedBy() : "";
+            meta.setText(h.getChangedAt() + by);
+            meta.setTextSize(11f);
+            meta.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
+            col.addView(meta);
+
+            if (h.getNote() != null && !h.getNote().trim().isEmpty()) {
+                TextView note = new TextView(this);
+                note.setText(h.getNote().trim());
+                note.setTextSize(12f);
+                note.setTextColor(ContextCompat.getColor(this, R.color.textPrimary));
+                col.addView(note);
+            }
+
+            row.addView(dot);
+            row.addView(col);
+            layoutStatusHistory.addView(row);
+        }
+    }
+
+    private int statusColor(String status) {
+        if ("Selesai".equalsIgnoreCase(status)) return R.color.success;
+        if ("Diproses".equalsIgnoreCase(status)) return R.color.warning;
+        return R.color.danger;
     }
 
     private void showUpdateStatusDialog() {
@@ -231,7 +296,7 @@ public class DetailReportActivity extends AppCompatActivity {
                     ? spinnerStatus.getSelectedItem().toString() : "Menunggu";
             String newNote = editNote.getText() != null ? editNote.getText().toString().trim() : "";
 
-            if (db.updateReportStatus(reportId, newStatus, newNote)) {
+            if (db.updateReportStatus(reportId, newStatus, newNote, new com.its.laporlens.utils.SessionManager(this).getNama())) {
                 Toast.makeText(DetailReportActivity.this, "Status laporan diperbarui: " + newStatus, Toast.LENGTH_SHORT).show();
                 loadReportData();
             } else {

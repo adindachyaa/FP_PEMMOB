@@ -57,7 +57,7 @@ public class ExportHelper {
                 File file = new File(dir, fileName);
 
                 try (FileWriter writer = new FileWriter(file)) {
-                    writer.append("ID,Pelapor,NRP,Judul,Kategori,Urgensi,Status,Waktu,Latitude,Longitude,Akurasi_m,Mock_GPS,Azimuth,Pitch,Roll,Lux,Kondisi_Cahaya,Stabil,Alamat,Catatan_AI,Tindak_Lanjut\n");
+                    writer.append("ID,Pelapor,NRP,Judul,Kategori,Urgensi,Status,Waktu,Latitude,Longitude,Akurasi_m,Mock_GPS,Lux,Kondisi_Cahaya,Alamat,Catatan_AI,Tindak_Lanjut\n");
                     for (Report r : reports) {
                         writer.append(String.valueOf(r.getId())).append(",");
                         writer.append(csvEscape(r.getReporterName())).append(",");
@@ -71,12 +71,8 @@ public class ExportHelper {
                         writer.append(String.format(Locale.US, "%.6f", r.getLongitude())).append(",");
                         writer.append(String.format(Locale.US, "%.1f", r.getGpsAccuracy())).append(",");
                         writer.append(r.isMockLocation() ? "Ya" : "Tidak").append(",");
-                        writer.append(String.format(Locale.US, "%.1f", r.getAzimuth())).append(",");
-                        writer.append(String.format(Locale.US, "%.1f", r.getPitch())).append(",");
-                        writer.append(String.format(Locale.US, "%.1f", r.getRoll())).append(",");
                         writer.append(String.format(Locale.US, "%.1f", r.getLightLux())).append(",");
                         writer.append(csvEscape(r.getLightCondition())).append(",");
-                        writer.append(r.isStable() ? "Stabil" : "Goyang").append(",");
                         writer.append(csvEscape(r.getAddress())).append(",");
                         writer.append(csvEscape(r.getAiConsistencyNote())).append(",");
                         writer.append(csvEscape(r.getFollowUpNote())).append("\n");
@@ -119,18 +115,31 @@ public class ExportHelper {
                 paint.setTextSize(11f);
                 paint.setFakeBoldText(false);
                 paint.setColor(Color.parseColor("#D6E4F5"));
-                canvas.drawText("Terverifikasi Sensor Kontekstual (GPS • Kompas • Kemiringan • Cahaya)", 36, 62, paint);
+                canvas.drawText("Terverifikasi Sensor Kontekstual (GPS • Cahaya • Mic)", 36, 62, paint);
 
                 int y = 112;
 
                 // Foto Laporan (jika tersedia)
-                Bitmap photo = ImageUtils.decodeSampledBitmap(report.getPhotoPath(), 520, 260);
+                Bitmap photo = ImageUtils.decodeSampledBitmap(report.getPhotoPath(), 1200, 1200);
                 if (photo != null) {
-                    RectF dest = new RectF(36, y, 559, y + 195);
+                    // Kotak foto 523x260; foto diskalakan proporsional (fit-center) agar tidak melar/ter-stretch.
+                    final float boxW = 523f;
+                    final float boxH = 230f;
+                    paint.setColor(Color.parseColor("#EFF2F5"));
+                    canvas.drawRoundRect(new RectF(36, y, 36 + boxW, y + boxH), 10, 10, paint);
+
+                    float scale = Math.min(boxW / photo.getWidth(), boxH / photo.getHeight());
+                    float drawW = photo.getWidth() * scale;
+                    float drawH = photo.getHeight() * scale;
+                    float left = 36 + (boxW - drawW) / 2f;
+                    float top = y + (boxH - drawH) / 2f;
+                    RectF dest = new RectF(left, top, left + drawW, top + drawH);
                     Rect src = new Rect(0, 0, photo.getWidth(), photo.getHeight());
-                    canvas.drawBitmap(photo, src, dest, null);
+                    Paint photoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                    photoPaint.setFilterBitmap(true);
+                    canvas.drawBitmap(photo, src, dest, photoPaint);
                     photo.recycle();
-                    y += 215;
+                    y += (int) boxH + 20;
                 }
 
                 // Judul & Badge Info
@@ -196,7 +205,7 @@ public class ExportHelper {
                 paint.setColor(Color.parseColor("#2B4C7E"));
                 paint.setTextSize(12f);
                 paint.setFakeBoldText(true);
-                canvas.drawText("BUKTI KONTEKSTUAL 4 SENSOR", 50, y, paint);
+                canvas.drawText("BUKTI KONTEKSTUAL SENSOR", 50, y, paint);
                 y += 20;
 
                 paint.setColor(Color.parseColor("#1E293B"));
@@ -208,19 +217,6 @@ public class ExportHelper {
                         report.getLatitude(), report.getLongitude(), report.getGpsAccuracy(),
                         report.isMockLocation() ? "TERINDIKASI MOCK GPS" : "Lokasi Asli");
                 canvas.drawText(gpsLine, 50, y, paint);
-                y += 18;
-
-                String compassLine = String.format(Locale.US,
-                        "• Arah Bidik (Kompas): %.1f° (%s)",
-                        report.getAzimuth(), SensorSnapshotHelper.getCompassDirection(report.getAzimuth()));
-                canvas.drawText(compassLine, 50, y, paint);
-                y += 18;
-
-                String tiltLine = String.format(Locale.US,
-                        "• Kemiringan Kamera: Pitch %.1f° (%s) | Roll %.1f° | %s",
-                        report.getPitch(), SensorSnapshotHelper.classifyTilt(report.getPitch()),
-                        report.getRoll(), report.isStable() ? "Stabil" : "Goyang");
-                canvas.drawText(tiltLine, 50, y, paint);
                 y += 18;
 
                 String lightLine = String.format(Locale.US,

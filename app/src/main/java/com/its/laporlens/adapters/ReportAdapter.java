@@ -16,8 +16,8 @@ import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.its.laporlens.R;
 import com.its.laporlens.models.Report;
-import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.ImageUtils;
+import com.its.laporlens.utils.UiAnimHelper;
 
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +41,6 @@ public class ReportAdapter extends ArrayAdapter<Report> {
         TextView txtTitle;
         TextView txtCategory;
         TextView txtLocation;
-        TextView txtPillCompass;
         TextView txtPillLux;
         ImageView imgPillGps;
         TextView txtPillGps;
@@ -61,10 +60,10 @@ public class ReportAdapter extends ArrayAdapter<Report> {
             holder.txtTitle = convertView.findViewById(R.id.txtTitle);
             holder.txtCategory = convertView.findViewById(R.id.txtCategory);
             holder.txtLocation = convertView.findViewById(R.id.txtLocation);
-            holder.txtPillCompass = convertView.findViewById(R.id.txtPillCompass);
             holder.txtPillLux = convertView.findViewById(R.id.txtPillLux);
             holder.imgPillGps = convertView.findViewById(R.id.imgPillGps);
             holder.txtPillGps = convertView.findViewById(R.id.txtPillGps);
+            UiAnimHelper.attachHoverEffect(convertView);
             convertView.setTag(holder);
         } else {
             holder = (ViewHolder) convertView.getTag();
@@ -109,9 +108,7 @@ public class ReportAdapter extends ArrayAdapter<Report> {
                 holder.txtLocation.setText("Area Kampus ITS Surabaya");
             }
 
-            // 3 Sensor Pills
-            String compassShort = SensorSnapshotHelper.getCompassShort(report.getAzimuth());
-            holder.txtPillCompass.setText(String.format(Locale.US, "%.0f° %s", report.getAzimuth(), compassShort));
+            // Sensor Pills (Light + GPS)
             holder.txtPillLux.setText(String.format(Locale.US, "%.0f Lux", report.getLightLux()));
 
             if (report.isMockLocation()) {

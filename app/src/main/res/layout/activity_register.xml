@@ -25,6 +25,7 @@
 
             <ImageButton
                 android:id="@+id/btnBackRegister"
+                android:stateListAnimator="@animator/button_hover_scale"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -189,6 +190,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRegister"
+                    android:stateListAnimator="@animator/button_hover_scale"
                         android:layout_width="match_parent"
                         android:layout_height="54dp"
                         android:text="Buat Akun Mahasiswa"

@@ -70,7 +70,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Kerucut biru = arah bidik kamera 40m (±25°)"
+                android:text="Ketuk marker untuk melihat detail laporan &amp; jarak"
                 android:textColor="@color/textSecondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -166,7 +166,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="Arah: 0° (U) • 0 Lux"
+                        android:text="Cahaya: 0 Lux"
                         android:textColor="@color/textSecondary"
                         android:textSize="11sp" />
 
@@ -190,6 +190,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnMapClose"
+                    android:stateListAnimator="@animator/button_hover_scale"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="wrap_content"
                     android:layout_height="44dp"
@@ -204,6 +205,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnMapDetail"
+                    android:stateListAnimator="@animator/button_hover_scale"
                     android:layout_width="0dp"
                     android:layout_height="44dp"
                     android:layout_weight="1"

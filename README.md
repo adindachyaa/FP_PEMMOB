@@ -1,6 +1,6 @@
 # LaporLens ITS
 
-Aplikasi Android native berbasis **Java + XML (Material Components)** untuk pelaporan kerusakan fasilitas Kampus Institut Teknologi Sepuluh Nopember (ITS) dengan **bukti kontekstual otomatis dari 4 sensor** (GPS, Kompas, Kemiringan/Accelerometer, Cahaya/Lux) dan **analisis foto otomatis menggunakan Gemini AI**.
+Aplikasi Android native berbasis **Java + XML (Material Components)** untuk pelaporan kerusakan fasilitas Kampus Institut Teknologi Sepuluh Nopember (ITS) dengan **bukti kontekstual otomatis dari 3 sensor** (GPS, Mikrofon/Voice Assistant, Cahaya/Lux) dan **analisis foto otomatis menggunakan Gemini AI**.
 
 ## Fitur Utama
 
@@ -11,16 +11,16 @@ Aplikasi Android native berbasis **Java + XML (Material Components)** untuk pela
    - Statistik status laporan (*Total, Menunggu, Diproses, Selesai*), pencarian teks, dan filter kategori horizontal.
    - Daftar laporan menggunakan `ListView` + Custom `ArrayAdapter` (`ReportAdapter`) dengan *ViewHolder pattern*, thumbnail *rounded*, badge status/urgensi, dan 3 pill metadata sensor.
    - Fitur hapus laporan (*long-click* dengan dialog konfirmasi), dialog profil, dan **Auto Dark Mode berbasis Sensor Cahaya (Lux)** dengan hysteresis (`< 10 Lux` → Night Mode, `> 80 Lux` → Light Mode).
-3. **Pengambilan Foto + Kunci 4 Sensor Real-Time + Analisis AI (`CreateReportActivity`)**
-   - Dashboard Grid 2×2 real-time untuk **GPS** (kombinasi `GPS_PROVIDER` + `NETWORK_PROVIDER` + `getLastKnownLocation()` + deteksi Mock GPS), **Kompas** (`TYPE_ROTATION_VECTOR` / fallback `ACCEL` + `MAG`), **Kemiringan & Stabilitas** (Pitch, Roll, Stabil/Goyang), serta **Cahaya (Lux)**.
+3. **Pengambilan Foto + Kunci Sensor Real-Time + Analisis AI (`CreateReportActivity`)**
+   - Dashboard sensor real-time untuk **GPS** (kombinasi `GPS_PROVIDER` + `NETWORK_PROVIDER` + `getLastKnownLocation()` + deteksi Mock GPS), **Mikrofon / Asisten Suara** (speech-to-text `id-ID`; tanya AI misalnya "disekitarku ada laporan apa?", "laporan hari ini", "laporan mengenai kursi rusak"), serta **Cahaya (Lux)**.
    - Mengunci (*snapshot*) seluruh nilai sensor sebelum kamera dibuka (`ACTION_IMAGE_CAPTURE` + `FileProvider`).
    - Integrasi **Gemini 2.5 Flash API** untuk mengisi kategori, urgensi, draf deskripsi, dan validasi konsistensi sensor (dengan *fallback* lokal otomatis jika offline atau API key belum diisi).
 4. **Detail Laporan & Tindak Lanjut (`DetailReportActivity`)**
    - Hero foto, ringkasan 4 sensor kontekstual, catatan AI, serta dialog perbarui status tindak lanjut ke SQLite.
-   - Aksi cepat: fokus ke peta kerucut arah, buka Google Maps eksternal (`geo:`), hubungi pengelola ITS (`ACTION_DIAL`), dan ekspor/bagikan **PDF** (`PdfDocument` + `FileProvider`).
-5. **Peta Laporan & Kerucut Arah Pandang (`MapActivity`)**
-   - Peta OpenStreetMap (`osmdroid`) berpusat di Kampus ITS Surabaya lengkap dengan **Polygon Kerucut Arah Pandang (FOV Cone 40m, ±25°)**.
-   - Bottom info card saat marker diklik (foto mini, status, azimuth, lux, dan jarak dari posisi pengguna) serta menu ganti tile layer peta dan fokus lokasi pengguna.
+   - Aksi cepat: fokus ke peta ITS, buka Google Maps eksternal (`geo:`), hubungi pengelola ITS (`ACTION_DIAL`), dan ekspor/bagikan **PDF** (`PdfDocument` + `FileProvider`).
+5. **Peta Laporan (`MapActivity`)**
+   - Peta OpenStreetMap (`osmdroid`) berpusat di Kampus ITS Surabaya lengkap dengan filter status, kategori, dan urgensi.
+   - Bottom info card saat marker diklik (foto mini, status, lux, dan jarak dari posisi pengguna) serta menu ganti tile layer peta dan fokus lokasi pengguna.
 6. **Ekspor Dokumen (`ExportHelper`)**
    - Ekspor laporan tunggal ke **PDF** (beserta foto & kotak bukti sensor) dan seluruh laporan ke **CSV**, lalu bagikan melalui `Intent.ACTION_SEND`.
 

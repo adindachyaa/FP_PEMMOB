@@ -3,7 +3,6 @@ package com.its.laporlens.activities;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.os.Bundle;
@@ -11,6 +10,8 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -18,6 +19,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.drawable.DrawableCompat;
@@ -37,7 +39,6 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
-import org.osmdroid.views.overlay.Polygon;
 
 import java.util.List;
 import java.util.Locale;
@@ -57,6 +58,14 @@ public class MapActivity extends AppCompatActivity {
     private Button btnMapDetail;
 
     private int focusReportId = -1;
+
+    private static final String ALL = "Semua";
+    private static final String[] STATUS_OPTIONS = {ALL, "Menunggu", "Diproses", "Selesai"};
+    private static final String[] CATEGORY_OPTIONS = {ALL, "Listrik & Lampu", "Jalan & Lantai", "Sanitasi", "Furnitur", "Lainnya"};
+    private static final String[] URGENCY_OPTIONS = {ALL, "Ringan", "Sedang", "Darurat"};
+    private String filterStatus = ALL;
+    private String filterCategory = ALL;
+    private String filterUrgency = ALL;
 
     private final ActivityResultLauncher<String[]> locationPermLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
@@ -172,27 +181,18 @@ public class MapActivity extends AppCompatActivity {
         map.getOverlays().clear();
         List<Report> reports = db.getAllReports();
         int validCount = 0;
+        int totalWithLocation = 0;
         Report focusedReport = null;
 
         for (Report r : reports) {
             if (r.getLatitude() == 0.0 && r.getLongitude() == 0.0) continue;
+            totalWithLocation++;
+            if (!matchesFilter(r)) continue;
             validCount++;
 
             GeoPoint point = new GeoPoint(r.getLatitude(), r.getLongitude());
 
-            // 1. Gambar Polygon Kerucut Arah Pandang (FOV Cone): 40m, sudut buka ±25° (50°)
-            List<GeoPoint> conePoints = GeoMathHelper.calculateFOVPolygon(
-                    r.getLatitude(), r.getLongitude(), r.getAzimuth(), 40.0, 50.0
-            );
-            Polygon cone = new Polygon(map);
-            cone.setPoints(conePoints);
-            cone.getFillPaint().setColor(Color.parseColor("#402B4C7E"));
-            cone.getOutlinePaint().setColor(Color.parseColor("#2B4C7E"));
-            cone.getOutlinePaint().setStrokeWidth(2.5f);
-            cone.setTitle("Arah Bidik: " + String.format(Locale.US, "%.0f°", r.getAzimuth()));
-            map.getOverlays().add(cone);
-
-            // 2. Gambar Marker Laporan
+            // Gambar Marker Laporan
             Marker marker = new Marker(map);
             marker.setPosition(point);
             marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
@@ -211,7 +211,17 @@ public class MapActivity extends AppCompatActivity {
             }
         }
 
-        txtMapCount.setText(validCount + " Laporan");
+        boolean filterActive = isFilterActive();
+        txtMapCount.setText(filterActive
+                ? validCount + " dari " + totalWithLocation + " Laporan (filter)"
+                : validCount + " Laporan");
+        if (filterActive && validCount == 0) {
+            Toast.makeText(this, "Tidak ada laporan yang cocok dengan filter", Toast.LENGTH_SHORT).show();
+        }
+        // Tutup kartu info jika laporan terpilih tidak lolos filter
+        if (selectedReport != null && !matchesFilter(selectedReport)) {
+            cardInfo.setVisibility(View.GONE);
+        }
         map.invalidate();
 
         if (focusedReport != null) {
@@ -238,9 +248,7 @@ public class MapActivity extends AppCompatActivity {
         }
 
         txtMapSensor.setText(String.format(Locale.US,
-                "Arah: %.0f° (%s) • %.0f Lux (%s)",
-                r.getAzimuth(),
-                SensorSnapshotHelper.getCompassShort(r.getAzimuth()),
+                "Cahaya: %.0f Lux (%s)",
                 r.getLightLux(),
                 r.getLightCondition() != null ? r.getLightCondition() : SensorSnapshotHelper.classifyLight(r.getLightLux())));
 
@@ -277,6 +285,57 @@ public class MapActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isFilterActive() {
+        return !ALL.equals(filterStatus) || !ALL.equals(filterCategory) || !ALL.equals(filterUrgency);
+    }
+
+    private boolean matchesFilter(Report r) {
+        if (!ALL.equals(filterStatus) && !filterStatus.equalsIgnoreCase(r.getStatus())) return false;
+        if (!ALL.equals(filterCategory) && !filterCategory.equalsIgnoreCase(r.getCategory())) return false;
+        if (!ALL.equals(filterUrgency) && !filterUrgency.equalsIgnoreCase(r.getUrgency())) return false;
+        return true;
+    }
+
+    private void showFilterDialog() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_map_filter, null);
+        Spinner spStatus = view.findViewById(R.id.spinnerFilterStatus);
+        Spinner spCategory = view.findViewById(R.id.spinnerFilterCategory);
+        Spinner spUrgency = view.findViewById(R.id.spinnerFilterUrgency);
+
+        bindSpinner(spStatus, STATUS_OPTIONS, filterStatus);
+        bindSpinner(spCategory, CATEGORY_OPTIONS, filterCategory);
+        bindSpinner(spUrgency, URGENCY_OPTIONS, filterUrgency);
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(view).create();
+
+        view.findViewById(R.id.btnFilterReset).setOnClickListener(v -> {
+            filterStatus = ALL;
+            filterCategory = ALL;
+            filterUrgency = ALL;
+            loadReportsOnMap();
+            dialog.dismiss();
+        });
+        view.findViewById(R.id.btnFilterApply).setOnClickListener(v -> {
+            filterStatus = spStatus.getSelectedItem().toString();
+            filterCategory = spCategory.getSelectedItem().toString();
+            filterUrgency = spUrgency.getSelectedItem().toString();
+            loadReportsOnMap();
+            dialog.dismiss();
+        });
+        dialog.show();
+    }
+
+    private void bindSpinner(Spinner spinner, String[] options, String selected) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options);
+        spinner.setAdapter(adapter);
+        for (int i = 0; i < options.length; i++) {
+            if (options[i].equals(selected)) {
+                spinner.setSelection(i);
+                break;
+            }
+        }
+    }
+
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu_map, menu);
@@ -286,6 +345,10 @@ public class MapActivity extends AppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         int id = item.getItemId();
+        if (id == R.id.action_filter) {
+            showFilterDialog();
+            return true;
+        }
         if (id == R.id.action_my_location) {
             if (currentLocation != null) {
                 GeoPoint myPoint = new GeoPoint(currentLocation.getLatitude(), currentLocation.getLongitude());
