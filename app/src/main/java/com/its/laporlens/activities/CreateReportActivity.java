@@ -17,6 +17,7 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -35,11 +36,12 @@ import com.its.laporlens.db.DbHelper;
 import com.its.laporlens.models.Report;
 import com.its.laporlens.sensors.GpsHelper;
 import com.its.laporlens.sensors.SensorSnapshotHelper;
+import com.its.laporlens.utils.AiReportAnalyzer;
 import com.its.laporlens.utils.GeoMathHelper;
+import com.its.laporlens.utils.GoogleSheetsHelper;
 import com.its.laporlens.utils.ImageUtils;
 import com.its.laporlens.utils.SessionManager;
-import com.its.laporlens.utils.UiAnimHelper;
-import com.its.laporlens.utils.VibrationHelper;
+import com.its.laporlens.utils.WeatherHelper;
 
 import java.io.File;
 import java.io.IOException;
@@ -66,33 +68,42 @@ public class CreateReportActivity extends AppCompatActivity {
 
     private static final String STATE_PHOTO_PATH = "state_photo_path";
     private static final String STATE_LOCKED = "state_locked";
+    private static final String STATE_AZ = "state_az";
+    private static final String STATE_PITCH = "state_pitch";
+    private static final String STATE_ROLL = "state_roll";
     private static final String STATE_LUX = "state_lux";
+    private static final String STATE_STABLE = "state_stable";
     private static final String STATE_LAT = "state_lat";
     private static final String STATE_LNG = "state_lng";
     private static final String STATE_ACC = "state_acc";
     private static final String STATE_MOCK = "state_mock";
     private static final String STATE_TIMESTAMP = "state_timestamp";
+    private static final String STATE_AI_NOTE = "state_ai_note";
+    private static final String STATE_WEATHER = "state_weather";
+    private static final String STATE_WEATHER_SHORT = "state_weather_short";
 
     private final ExecutorService geocodeExecutor = Executors.newSingleThreadExecutor();
-    private static final float DUPLICATE_RADIUS_METERS = 10f;
-
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     // Sensor UI Views
     private TextView txtSensorModeBadge, txtPermissionHint;
     private TextView txtGpsValue, txtGpsSub, txtGpsBadge;
+    private ImageView imgCompassNeedle;
+    private TextView txtCompassValue, txtCompassSub, txtCompassShort;
+    private TextView txtTiltValue, txtTiltSub, txtStabilityBadge;
+    private ProgressBar progressTilt, progressLux;
     private TextView txtLightValue, txtLightSub, txtLightBadge;
+    private TextView txtWeatherCreate;
 
     // Photo & Overlay UI
     private View layoutPhotoPlaceholder, layoutLockedOverlay;
-    private View cardDuplicateWarning;
-    private TextView txtDuplicateInfo;
-    private Button btnViewDuplicate;
-    private int alertedDuplicateReportId = -1;
-    private boolean duplicateDismissed = false;
     private ImageView imgPreview;
     private TextView txtLockedMetaLine1, txtLockedMetaLine2;
-    private Button btnCapture, btnSave;
+    private Button btnCapture, btnAnalyze, btnSave;
+
+    // AI UI
+    private View layoutAiLoading, layoutAiResult;
+    private TextView txtAiSourceLabel, txtAiNote;
 
     // Form UI
     private TextInputEditText editTitle, editAddress, editDesc;
@@ -105,16 +116,26 @@ public class CreateReportActivity extends AppCompatActivity {
 
     // Snapshot / Locked Values
     private boolean isSensorLocked = false;
+    private double lockedAzimuth = 0.0;
+    private double lockedPitch = 0.0;
+    private double lockedRoll = 0.0;
     private double lockedLux = 150.0;
+    private boolean lockedIsStable = true;
     private double lockedLat = 0.0;
     private double lockedLng = 0.0;
     private double lockedAccuracy = 0.0;
     private boolean lockedIsMock = false;
     private String lockedTimestamp = "";
+    private String liveWeatherSummary = "";
+    private String liveWeatherShort = "";
+    private String lockedWeatherSummary = "";
+    private String lockedWeatherShort = "";
     private String currentPhotoPath = null;
     private String pendingPhotoPath = null;
+    private String aiConsistencyNote = "";
     private boolean pendingCameraAfterPermission = false;
     private boolean hasGeocodedLiveAddress = false;
+    private boolean hasFetchedLiveWeather = false;
 
     private final ActivityResultLauncher<String[]> permissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
@@ -125,7 +146,7 @@ public class CreateReportActivity extends AppCompatActivity {
 
                 if (Boolean.TRUE.equals(fineGranted) || Boolean.TRUE.equals(coarseGranted)) {
                     gpsHelper.start();
-                    txtPermissionHint.setText("Sensor Aktif");
+                    txtPermissionHint.setText("4 Sensor Aktif");
                     txtPermissionHint.setTextColor(ContextCompat.getColor(this, R.color.success));
                 } else {
                     txtPermissionHint.setText("Izin Lokasi Ditolak");
@@ -151,14 +172,10 @@ public class CreateReportActivity extends AppCompatActivity {
                     if (f.exists() && f.length() > 0) {
                         currentPhotoPath = pendingPhotoPath;
                         isSensorLocked = true;
-                        showCapturedPhotoAndLockedSummary();
-                        Toast.makeText(this, "Foto & sensor berhasil dikunci!", Toast.LENGTH_SHORT).show();
+                        stampWatermarkAndShowPreview();
                     } else {
                         Toast.makeText(this, "File foto kosong, silakan ulangi", Toast.LENGTH_SHORT).show();
                     }
-                } else if (pendingPhotoPath != null) {
-                    File unused = new File(pendingPhotoPath);
-                    if (unused.exists()) unused.delete();
                 }
                 pendingPhotoPath = null;
             }
@@ -179,22 +196,46 @@ public class CreateReportActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             restoreSavedState(savedInstanceState);
         } else {
-            applyAiDraftIfPresent();
+            applyChatbotDraftIfPresent();
         }
 
         findViewById(R.id.btnBackCreate).setOnClickListener(v -> finish());
+        findViewById(R.id.btnRefreshGps).setOnClickListener(v -> {
+            if (isSensorLocked) {
+                Toast.makeText(this, "Sensor sudah terkunci pada foto. Ambil ulang foto untuk memperbarui.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            txtGpsSub.setText("Memperbarui sinyal GPS...");
+            gpsHelper.requestImmediateFix();
+            Toast.makeText(this, "Meminta sinyal GPS terbaru...", Toast.LENGTH_SHORT).show();
+        });
         btnCapture.setOnClickListener(v -> handleCaptureClick());
+        btnAnalyze.setOnClickListener(v -> runAiAnalysis());
         btnSave.setOnClickListener(v -> saveReport());
 
-        findViewById(R.id.cardMic).setOnClickListener(v -> startActivity(new Intent(this, AiChatbotActivity.class)));
-        findViewById(R.id.btnMicAssistant).setOnClickListener(v -> startActivity(new Intent(this, AiChatbotActivity.class)));
-        findViewById(R.id.btnAiChatCreateFab).setOnClickListener(v -> startActivity(new Intent(this, AiChatbotActivity.class)));
-
-        if (!isSensorLocked) {
-            UiAnimHelper.startPulse(txtSensorModeBadge);
-        }
-
         requestInitialPermissionsIfNeeded();
+    }
+
+    private void applyChatbotDraftIfPresent() {
+        Intent intent = getIntent();
+        if (intent == null) return;
+        String draftTitle = intent.getStringExtra(EXTRA_DRAFT_TITLE);
+        String draftCat = intent.getStringExtra(EXTRA_DRAFT_CATEGORY);
+        String draftUrg = intent.getStringExtra(EXTRA_DRAFT_URGENCY);
+        String draftDesc = intent.getStringExtra(EXTRA_DRAFT_DESC);
+
+        if (draftTitle != null && !draftTitle.trim().isEmpty()) {
+            editTitle.setText(draftTitle.trim());
+        }
+        if (draftCat != null && !draftCat.trim().isEmpty()) {
+            setSpinnerSelection(spinnerCategory, draftCat.trim());
+        }
+        if (draftUrg != null && !draftUrg.trim().isEmpty()) {
+            setSpinnerSelection(spinnerUrgency, draftUrg.trim());
+        }
+        if (draftDesc != null && !draftDesc.trim().isEmpty()) {
+            editDesc.setText(draftDesc.trim());
+        }
     }
 
     private void bindViews() {
@@ -205,25 +246,37 @@ public class CreateReportActivity extends AppCompatActivity {
         txtGpsSub = findViewById(R.id.txtGpsSub);
         txtGpsBadge = findViewById(R.id.txtGpsBadge);
 
+        imgCompassNeedle = findViewById(R.id.imgCompassNeedle);
+        txtCompassValue = findViewById(R.id.txtCompassValue);
+        txtCompassSub = findViewById(R.id.txtCompassSub);
+        txtCompassShort = findViewById(R.id.txtCompassShort);
+
+        txtTiltValue = findViewById(R.id.txtTiltValue);
+        txtTiltSub = findViewById(R.id.txtTiltSub);
+        txtStabilityBadge = findViewById(R.id.txtStabilityBadge);
+        progressTilt = findViewById(R.id.progressTilt);
+
         txtLightValue = findViewById(R.id.txtLightValue);
         txtLightSub = findViewById(R.id.txtLightSub);
         txtLightBadge = findViewById(R.id.txtLightBadge);
+        progressLux = findViewById(R.id.progressLux);
+
+        txtWeatherCreate = findViewById(R.id.txtWeatherCreate);
 
         layoutPhotoPlaceholder = findViewById(R.id.layoutPhotoPlaceholder);
         layoutLockedOverlay = findViewById(R.id.layoutLockedOverlay);
-        cardDuplicateWarning = findViewById(R.id.cardDuplicateWarning);
-        txtDuplicateInfo = findViewById(R.id.txtDuplicateInfo);
-        btnViewDuplicate = findViewById(R.id.btnViewDuplicate);
-        findViewById(R.id.btnDismissDuplicate).setOnClickListener(v -> {
-            duplicateDismissed = true;
-            cardDuplicateWarning.setVisibility(View.GONE);
-        });
         imgPreview = findViewById(R.id.imgPreview);
         txtLockedMetaLine1 = findViewById(R.id.txtLockedMetaLine1);
         txtLockedMetaLine2 = findViewById(R.id.txtLockedMetaLine2);
 
         btnCapture = findViewById(R.id.btnCapture);
+        btnAnalyze = findViewById(R.id.btnAnalyze);
         btnSave = findViewById(R.id.btnSave);
+
+        layoutAiLoading = findViewById(R.id.layoutAiLoading);
+        layoutAiResult = findViewById(R.id.layoutAiResult);
+        txtAiSourceLabel = findViewById(R.id.txtAiSourceLabel);
+        txtAiNote = findViewById(R.id.txtAiNote);
 
         editTitle = findViewById(R.id.editTitle);
         editAddress = findViewById(R.id.editAddress);
@@ -240,51 +293,14 @@ public class CreateReportActivity extends AppCompatActivity {
         ArrayAdapter<String> urgAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, URGENCIES);
         urgAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinnerUrgency.setAdapter(urgAdapter);
-        spinnerUrgency.setSelection(1); // Default Sedang
-    }
-
-    private void applyAiDraftIfPresent() {
-        Intent intent = getIntent();
-        if (intent == null) return;
-        String draftTitle = intent.getStringExtra(EXTRA_DRAFT_TITLE);
-        String draftCat = intent.getStringExtra(EXTRA_DRAFT_CATEGORY);
-        String draftUrg = intent.getStringExtra(EXTRA_DRAFT_URGENCY);
-        String draftDesc = intent.getStringExtra(EXTRA_DRAFT_DESC);
-
-        boolean applied = false;
-        if (draftTitle != null && !draftTitle.trim().isEmpty()) {
-            editTitle.setText(draftTitle.trim());
-            applied = true;
-        }
-        if (draftDesc != null && !draftDesc.trim().isEmpty()) {
-            editDesc.setText(draftDesc.trim());
-            applied = true;
-        }
-        if (draftCat != null) selectSpinnerItem(spinnerCategory, draftCat);
-        if (draftUrg != null) selectSpinnerItem(spinnerUrgency, draftUrg);
-
-        if (applied) {
-            Toast.makeText(this, "Draf dari LaporLens AI terisi — silakan ambil foto bukti!", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void selectSpinnerItem(Spinner spinner, String value) {
-        if (spinner == null || value == null || spinner.getAdapter() == null) return;
-        ArrayAdapter<?> adapter = (ArrayAdapter<?>) spinner.getAdapter();
-        for (int i = 0; i < adapter.getCount(); i++) {
-            Object item = adapter.getItem(i);
-            if (item != null && item.toString().equalsIgnoreCase(value.trim())) {
-                spinner.setSelection(i);
-                return;
-            }
-        }
+        spinnerUrgency.setSelection(1);
     }
 
     private void setupSensors() {
         sensorHelper = new SensorSnapshotHelper(this);
-        sensorHelper.setListener(lux -> {
+        sensorHelper.setListener((azimuth, pitch, roll, lux, isStable) -> {
             if (!isSensorLocked) {
-                updateSensorCardsUi(lux);
+                updateSensorCardsUi(azimuth, pitch, roll, lux, isStable);
             }
         });
 
@@ -294,10 +310,13 @@ public class CreateReportActivity extends AppCompatActivity {
             public void onLocationUpdated(Location location, boolean isMock) {
                 if (!isSensorLocked && location != null) {
                     updateGpsCardUi(location.getLatitude(), location.getLongitude(), location.getAccuracy(), isMock);
-                    checkNearbyDuplicateReport(location.getLatitude(), location.getLongitude());
                     if (!hasGeocodedLiveAddress) {
                         hasGeocodedLiveAddress = true;
                         fetchAddressAsync(location.getLatitude(), location.getLongitude());
+                    }
+                    if (!hasFetchedLiveWeather) {
+                        hasFetchedLiveWeather = true;
+                        fetchWeatherAsync(location.getLatitude(), location.getLongitude());
                     }
                 }
             }
@@ -306,6 +325,31 @@ public class CreateReportActivity extends AppCompatActivity {
             public void onProviderStatusChanged(String statusMessage) {
                 if (!isSensorLocked && gpsHelper.getLastLocation() == null) {
                     txtGpsSub.setText(statusMessage);
+                }
+            }
+        });
+
+        // Muat cuaca awal memakai koordinat terakhir yang tersimpan agar cepat tampil
+        double initLat = session.getLastLat() != 0.0 ? session.getLastLat() : GeoMathHelper.ITS_DEFAULT_LAT;
+        double initLng = session.getLastLng() != 0.0 ? session.getLastLng() : GeoMathHelper.ITS_DEFAULT_LNG;
+        fetchWeatherAsync(initLat, initLng);
+    }
+
+    private void fetchWeatherAsync(double lat, double lng) {
+        WeatherHelper.fetchCurrentWeather(lat, lng, new WeatherHelper.WeatherCallback() {
+            @Override
+            public void onWeatherLoaded(WeatherHelper.WeatherInfo info) {
+                liveWeatherSummary = info.summary;
+                liveWeatherShort = info.shortLabel;
+                if (!isSensorLocked) {
+                    txtWeatherCreate.setText("Cuaca Live: " + info.summary);
+                }
+            }
+
+            @Override
+            public void onWeatherError(String message) {
+                if (!isSensorLocked && liveWeatherSummary.isEmpty()) {
+                    txtWeatherCreate.setText("Cuaca: " + message);
                 }
             }
         });
@@ -351,34 +395,77 @@ public class CreateReportActivity extends AppCompatActivity {
         super.onSaveInstanceState(outState);
         outState.putString(STATE_PHOTO_PATH, currentPhotoPath != null ? currentPhotoPath : pendingPhotoPath);
         outState.putBoolean(STATE_LOCKED, isSensorLocked);
+        outState.putDouble(STATE_AZ, lockedAzimuth);
+        outState.putDouble(STATE_PITCH, lockedPitch);
+        outState.putDouble(STATE_ROLL, lockedRoll);
         outState.putDouble(STATE_LUX, lockedLux);
+        outState.putBoolean(STATE_STABLE, lockedIsStable);
         outState.putDouble(STATE_LAT, lockedLat);
         outState.putDouble(STATE_LNG, lockedLng);
         outState.putDouble(STATE_ACC, lockedAccuracy);
         outState.putBoolean(STATE_MOCK, lockedIsMock);
         outState.putString(STATE_TIMESTAMP, lockedTimestamp);
+        outState.putString(STATE_AI_NOTE, aiConsistencyNote);
+        outState.putString(STATE_WEATHER, lockedWeatherSummary);
+        outState.putString(STATE_WEATHER_SHORT, lockedWeatherShort);
     }
 
     private void restoreSavedState(Bundle s) {
         currentPhotoPath = s.getString(STATE_PHOTO_PATH);
         isSensorLocked = s.getBoolean(STATE_LOCKED, false);
+        lockedAzimuth = s.getDouble(STATE_AZ, 0.0);
+        lockedPitch = s.getDouble(STATE_PITCH, 0.0);
+        lockedRoll = s.getDouble(STATE_ROLL, 0.0);
         lockedLux = s.getDouble(STATE_LUX, 150.0);
+        lockedIsStable = s.getBoolean(STATE_STABLE, true);
         lockedLat = s.getDouble(STATE_LAT, 0.0);
         lockedLng = s.getDouble(STATE_LNG, 0.0);
         lockedAccuracy = s.getDouble(STATE_ACC, 0.0);
         lockedIsMock = s.getBoolean(STATE_MOCK, false);
         lockedTimestamp = s.getString(STATE_TIMESTAMP, "");
+        aiConsistencyNote = s.getString(STATE_AI_NOTE, "");
+        lockedWeatherSummary = s.getString(STATE_WEATHER, "");
+        lockedWeatherShort = s.getString(STATE_WEATHER_SHORT, "");
 
         if (isSensorLocked && currentPhotoPath != null) {
             showCapturedPhotoAndLockedSummary();
         }
+        if (aiConsistencyNote != null && !aiConsistencyNote.isEmpty()) {
+            layoutAiResult.setVisibility(View.VISIBLE);
+            txtAiNote.setText(aiConsistencyNote);
+        }
     }
 
-    private void updateSensorCardsUi(double lux) {
-        // Light Sensor
+    private void updateSensorCardsUi(double azimuth, double pitch, double roll, double lux, boolean isStable) {
+        // 2) Interactive Rotating Compass Needle
+        imgCompassNeedle.setRotation((float) (-azimuth));
+        String shortDir = SensorSnapshotHelper.getCompassShort(azimuth);
+        String longDir = SensorSnapshotHelper.getCompassDirection(azimuth);
+        txtCompassValue.setText(String.format(Locale.US, "%.1f°", azimuth));
+        txtCompassShort.setText(shortDir);
+        applyBadge(txtCompassShort, R.color.teal, R.color.teal_soft);
+        txtCompassSub.setText(sensorHelper.hasCompassSensor() ? (longDir + " (FOV ±25°)") : "Kompas fallback");
+
+        // 3) Interactive Tilt Meter
+        String tiltLabel = SensorSnapshotHelper.classifyTilt(pitch);
+        txtTiltValue.setText(tiltLabel);
+        txtTiltSub.setText(String.format(Locale.US, "P: %.0f° | R: %.0f°", pitch, roll));
+        int tiltProgress = (int) Math.max(0, Math.min(180, Math.round(pitch + 90.0)));
+        progressTilt.setProgress(tiltProgress);
+
+        if (isStable) {
+            txtStabilityBadge.setText("Stabil");
+            applyBadge(txtStabilityBadge, R.color.success, R.color.success_bg);
+        } else {
+            txtStabilityBadge.setText("Goyang!");
+            applyBadge(txtStabilityBadge, R.color.danger, R.color.danger_bg);
+        }
+
+        // 4) Interactive Light Meter
         String lightCat = SensorSnapshotHelper.classifyLight(lux);
         txtLightValue.setText(String.format(Locale.US, "%.0f Lux", lux));
         txtLightBadge.setText(lightCat);
+        progressLux.setProgress((int) Math.max(0, Math.min(1000, Math.round(lux))));
 
         if (!sensorHelper.hasLightSensor()) {
             applyBadge(txtLightBadge, R.color.primary, R.color.primary_soft);
@@ -386,7 +473,7 @@ public class CreateReportActivity extends AppCompatActivity {
             txtLightSub.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
         } else if (lux < 30.0) {
             applyBadge(txtLightBadge, R.color.danger, R.color.danger_bg);
-            txtLightSub.setText("Peringatan: Cahaya < 30 Lux!");
+            txtLightSub.setText("Peringatan: < 30 Lux!");
             txtLightSub.setTextColor(ContextCompat.getColor(this, R.color.danger));
         } else if (lux < 50.0) {
             applyBadge(txtLightBadge, R.color.warning, R.color.warning_bg);
@@ -424,8 +511,15 @@ public class CreateReportActivity extends AppCompatActivity {
         launchCameraIntent();
     }
 
-    private void lockCurrentSensors() {
+    private void launchCameraIntent() {
+        // Kunci 4 sensor + cuaca + timestamp SEBELUM kamera memicu onPause()
+        lockedAzimuth = sensorHelper.getAzimuth();
+        lockedPitch = sensorHelper.getPitch();
+        lockedRoll = sensorHelper.getRoll();
         lockedLux = sensorHelper.getLux();
+        lockedIsStable = sensorHelper.isStable();
+        lockedWeatherSummary = liveWeatherSummary;
+        lockedWeatherShort = liveWeatherShort;
         lockedTimestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
 
         Location loc = gpsHelper.getLastLocation();
@@ -434,72 +528,33 @@ public class CreateReportActivity extends AppCompatActivity {
             lockedLng = loc.getLongitude();
             lockedAccuracy = loc.getAccuracy();
             lockedIsMock = gpsHelper.isMock();
+        } else if (session.getLastLat() != 0.0 || session.getLastLng() != 0.0) {
+            lockedLat = session.getLastLat();
+            lockedLng = session.getLastLng();
+            lockedAccuracy = 30.0;
+            lockedIsMock = false;
+            Toast.makeText(this, "Memakai lokasi terakhir perangkat Anda", Toast.LENGTH_SHORT).show();
         } else {
-            // Fallback koordinat Kampus ITS Surabaya bila demo di dalam ruang tanpa sinyal GPS sama sekali
             lockedLat = GeoMathHelper.ITS_DEFAULT_LAT;
             lockedLng = GeoMathHelper.ITS_DEFAULT_LNG;
-            lockedAccuracy = 25.0;
+            lockedAccuracy = 35.0;
             lockedIsMock = false;
+            Toast.makeText(this, "GPS belum terkunci — memakai titik fallback ITS", Toast.LENGTH_SHORT).show();
         }
         fetchAddressAsync(lockedLat, lockedLng);
-        checkNearbyDuplicateReport(lockedLat, lockedLng);
-    }
 
-    /**
-     * Cek apakah ada laporan aktif (belum Selesai) dalam radius 10 meter.
-     * Jika ada, picu getar peringatan sekali per laporan dan tampilkan banner.
-     */
-    private void checkNearbyDuplicateReport(double lat, double lon) {
-        if (duplicateDismissed || (lat == 0.0 && lon == 0.0)) return;
-        List<Report> all = db.getAllReports();
-        Report closest = null;
-        float minDist = Float.MAX_VALUE;
-        float[] distOut = new float[1];
-
-        for (Report r : all) {
-            if ("Selesai".equalsIgnoreCase(r.getStatus())) continue;
-            if (r.getLatitude() == 0.0 && r.getLongitude() == 0.0) continue;
-            Location.distanceBetween(lat, lon, r.getLatitude(), r.getLongitude(), distOut);
-            if (distOut[0] <= DUPLICATE_RADIUS_METERS && distOut[0] < minDist) {
-                minDist = distOut[0];
-                closest = r;
-            }
+        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (takePictureIntent.resolveActivity(getPackageManager()) == null) {
+            Toast.makeText(this, "Aplikasi kamera tidak ditemukan di perangkat ini", Toast.LENGTH_LONG).show();
+            return;
         }
-
-        if (closest != null) {
-            final Report target = closest;
-            txtDuplicateInfo.setText(String.format(Locale.US,
-                    "\"%s\" (%s dari lokasimu • %s). Cek dulu agar tidak melapor ganda.",
-                    target.getTitle(),
-                    GeoMathHelper.formatDistance(minDist),
-                    target.getStatus()));
-            btnViewDuplicate.setOnClickListener(v -> {
-                Intent i = new Intent(CreateReportActivity.this, DetailReportActivity.class);
-                i.putExtra("REPORT_ID", target.getId());
-                startActivity(i);
-            });
-            if (cardDuplicateWarning.getVisibility() != View.VISIBLE) {
-                cardDuplicateWarning.setVisibility(View.VISIBLE);
-                UiAnimHelper.animateEntrance(cardDuplicateWarning);
-            }
-            if (target.getId() != alertedDuplicateReportId) {
-                alertedDuplicateReportId = target.getId();
-                VibrationHelper.vibrateWarning(this);
-            }
-        } else {
-            cardDuplicateWarning.setVisibility(View.GONE);
-        }
-    }
-
-    private void launchCameraIntent() {
-        // WAJIB: Kunci snapshot sensor + timestamp + status mock GPS SEBELUM onPause() dipicu kamera
-        lockCurrentSensors();
 
         try {
             File photoFile = createImageFile();
-            Intent camIntent = new Intent(this, CameraCaptureActivity.class);
-            camIntent.putExtra(CameraCaptureActivity.EXTRA_OUTPUT_PATH, photoFile.getAbsolutePath());
-            takePictureLauncher.launch(camIntent);
+            Uri photoUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", photoFile);
+            takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoUri);
+            takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            takePictureLauncher.launch(takePictureIntent);
         } catch (IOException ex) {
             Toast.makeText(this, "Gagal menyiapkan file penyimpanan foto: " + ex.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -516,33 +571,53 @@ public class CreateReportActivity extends AppCompatActivity {
         return image;
     }
 
+    private void stampWatermarkAndShowPreview() {
+        Toast.makeText(this, "Memasang Watermark Forensik 4 Sensor...", Toast.LENGTH_SHORT).show();
+        ImageUtils.stampForensicWatermark(
+                currentPhotoPath,
+                lockedTimestamp,
+                lockedLat,
+                lockedLng,
+                lockedAccuracy,
+                lockedIsMock,
+                lockedAzimuth,
+                lockedPitch,
+                lockedLux,
+                lockedWeatherShort,
+                success -> {
+                    showCapturedPhotoAndLockedSummary();
+                    if (success) {
+                        Toast.makeText(CreateReportActivity.this, "Foto & Watermark Forensik terkunci ✓", Toast.LENGTH_SHORT).show();
+                    }
+                }
+        );
+    }
+
     private void showCapturedPhotoAndLockedSummary() {
         layoutPhotoPlaceholder.setVisibility(View.GONE);
         imgPreview.setVisibility(View.VISIBLE);
         layoutLockedOverlay.setVisibility(View.VISIBLE);
 
         txtSensorModeBadge.setText("TERKUNCI");
-        UiAnimHelper.stopPulse(txtSensorModeBadge);
         btnCapture.setText("Ambil Ulang Foto & Kunci Ulang Sensor");
 
-        updateSensorCardsUi(lockedLux);
+        updateSensorCardsUi(lockedAzimuth, lockedPitch, lockedRoll, lockedLux, lockedIsStable);
         updateGpsCardUi(lockedLat, lockedLng, lockedAccuracy, lockedIsMock);
+        if (lockedWeatherSummary != null && !lockedWeatherSummary.isEmpty()) {
+            txtWeatherCreate.setText("Cuaca Terkunci: " + lockedWeatherSummary);
+        }
 
-        String line1 = String.format(Locale.US,
-                "TERKUNCI • %.0f Lux (%s) | Mic aktif",
-                lockedLux,
-                SensorSnapshotHelper.classifyLight(lockedLux));
+        txtLockedMetaLine1.setText("WATERMARK FORENSIK TERPASANG ✓ • "
+                + String.format(Locale.US, "%.0f° %s | %.0f Lux | %s",
+                lockedAzimuth, SensorSnapshotHelper.getCompassShort(lockedAzimuth),
+                lockedLux, SensorSnapshotHelper.classifyTilt(lockedPitch)));
 
-        String line2 = String.format(Locale.US,
+        txtLockedMetaLine2.setText(String.format(Locale.US,
                 "GPS %.5f, %.5f (±%.0fm %s) • %s",
                 lockedLat, lockedLng, lockedAccuracy,
-                lockedIsMock ? "MOCK" : "Asli",
-                lockedTimestamp);
+                lockedIsMock ? "MOCK" : "Asli", lockedTimestamp));
 
-        txtLockedMetaLine1.setText(line1);
-        txtLockedMetaLine2.setText(line2);
-
-        ImageUtils.loadBitmapAsync(currentPhotoPath, 900, 600, false, bitmap -> {
+        ImageUtils.loadBitmapAsync(currentPhotoPath, 960, 640, false, bitmap -> {
             if (bitmap != null) {
                 imgPreview.setImageBitmap(bitmap);
             }
@@ -551,7 +626,7 @@ public class CreateReportActivity extends AppCompatActivity {
 
     private void fetchAddressAsync(double lat, double lon) {
         geocodeExecutor.execute(() -> {
-            String resolved = String.format(Locale.US, "Kampus ITS Sukolilo (%.5f, %.5f)", lat, lon);
+            String resolved = String.format(Locale.US, "Lokasi (%.5f, %.5f)", lat, lon);
             try {
                 if (Geocoder.isPresent()) {
                     Geocoder geocoder = new Geocoder(getApplicationContext(), new Locale("id", "ID"));
@@ -561,19 +636,83 @@ public class CreateReportActivity extends AppCompatActivity {
                         resolved = addresses.get(0).getAddressLine(0);
                     }
                 }
-            } catch (Exception ignored) {
-                // Gunakan fallback alamat koordinat kampus ITS
-            }
+            } catch (Exception ignored) {}
             final String finalAddr = resolved;
             mainHandler.post(() -> {
                 if (editAddress != null) {
                     String current = editAddress.getText() != null ? editAddress.getText().toString().trim() : "";
-                    if (current.isEmpty() || current.startsWith("Kampus ITS Sukolilo (")) {
+                    if (current.isEmpty() || current.startsWith("Lokasi (")) {
                         editAddress.setText(finalAddr);
                     }
                 }
             });
         });
+    }
+
+    private void runAiAnalysis() {
+        if (currentPhotoPath == null || !new File(currentPhotoPath).exists()) {
+            Toast.makeText(this, "Ambil foto bukti terlebih dahulu sebelum analisis AI", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        layoutAiLoading.setVisibility(View.VISIBLE);
+        btnAnalyze.setEnabled(false);
+
+        String addr = editAddress.getText() != null ? editAddress.getText().toString().trim() : "";
+
+        AiReportAnalyzer.analyzePhotoPath(
+                currentPhotoPath,
+                lockedLux,
+                lockedPitch,
+                lockedAzimuth,
+                lockedIsStable,
+                lockedIsMock,
+                addr,
+                lockedWeatherSummary,
+                new AiReportAnalyzer.AiCallback() {
+                    @Override
+                    public void onSuccess(String category, String urgency, String description, String consistencyNote, boolean fromGemini) {
+                        layoutAiLoading.setVisibility(View.GONE);
+                        btnAnalyze.setEnabled(true);
+
+                        setSpinnerSelection(spinnerCategory, category);
+                        setSpinnerSelection(spinnerUrgency, urgency);
+                        if (description != null && !description.isEmpty()) {
+                            editDesc.setText(description);
+                        }
+
+                        aiConsistencyNote = consistencyNote != null ? consistencyNote : "";
+                        layoutAiResult.setVisibility(View.VISIBLE);
+                        txtAiSourceLabel.setText(fromGemini
+                                ? "Validasi Konsistensi Gemini AI"
+                                : "Validasi Konsistensi AI (Mode Fallback Lokal)");
+                        txtAiNote.setText(aiConsistencyNote);
+
+                        Toast.makeText(CreateReportActivity.this,
+                                fromGemini ? "Analisis Gemini AI selesai!" : "Analisis AI lokal selesai!",
+                                Toast.LENGTH_SHORT).show();
+                    }
+
+                    @Override
+                    public void onError(String errorMsg) {
+                        layoutAiLoading.setVisibility(View.GONE);
+                        btnAnalyze.setEnabled(true);
+                        Toast.makeText(CreateReportActivity.this, errorMsg, Toast.LENGTH_LONG).show();
+                    }
+                }
+        );
+    }
+
+    private void setSpinnerSelection(Spinner spinner, String value) {
+        if (spinner == null || value == null || spinner.getAdapter() == null) return;
+        ArrayAdapter<?> adapter = (ArrayAdapter<?>) spinner.getAdapter();
+        for (int i = 0; i < adapter.getCount(); i++) {
+            Object item = adapter.getItem(i);
+            if (item != null && item.toString().equalsIgnoreCase(value)) {
+                spinner.setSelection(i);
+                return;
+            }
+        }
     }
 
     private void saveReport() {
@@ -591,14 +730,14 @@ public class CreateReportActivity extends AppCompatActivity {
 
         String desc = editDesc.getText() != null ? editDesc.getText().toString().trim() : "";
         if (desc.isEmpty()) {
-            editDesc.setError("Deskripsi laporan wajib diisi");
+            editDesc.setError("Deskripsi laporan wajib diisi (manual atau via Analisis AI)");
             editDesc.requestFocus();
             return;
         }
 
         String address = editAddress.getText() != null ? editAddress.getText().toString().trim() : "";
         if (address.isEmpty()) {
-            address = String.format(Locale.US, "Kampus ITS Sukolilo (%.5f, %.5f)", lockedLat, lockedLng);
+            address = String.format(Locale.US, "Lokasi (%.5f, %.5f)", lockedLat, lockedLng);
         }
 
         Report report = new Report();
@@ -616,16 +755,36 @@ public class CreateReportActivity extends AppCompatActivity {
         report.setGpsAccuracy(lockedAccuracy);
         report.setMockLocation(lockedIsMock);
         report.setAddress(address);
+        report.setAzimuth(lockedAzimuth);
+        report.setPitch(lockedPitch);
+        report.setRoll(lockedRoll);
         report.setLightLux(lockedLux);
         report.setLightCondition(SensorSnapshotHelper.classifyLight(lockedLux));
-        report.setAiConsistencyNote("");
+        report.setStable(lockedIsStable);
+        report.setAiConsistencyNote(aiConsistencyNote);
+        report.setWeatherInfo(lockedWeatherSummary != null ? lockedWeatherSummary : liveWeatherSummary);
+        report.setSynced(false);
         report.setCreatedAt(lockedTimestamp != null && !lockedTimestamp.isEmpty()
                 ? lockedTimestamp
                 : new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
 
         long rowId = db.insertReport(report);
         if (rowId > 0) {
-            Toast.makeText(this, "Laporan terverifikasi sensor berhasil disimpan!", Toast.LENGTH_SHORT).show();
+            report.setId((int) rowId);
+            String sheetsUrl = session.getSheetsWebhookUrl();
+            if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()) {
+                // Auto-sync ke Google Sheets di background tanpa menghambat UI
+                final DbHelper bgDb = db;
+                GoogleSheetsHelper.syncSingleReport(sheetsUrl, report, new GoogleSheetsHelper.SyncCallback() {
+                    @Override public void onSuccess(String message) {
+                        bgDb.markReportSynced(report.getId(), true);
+                    }
+                    @Override public void onError(String error) {}
+                });
+                Toast.makeText(this, "Laporan disimpan & dikirim ke Google Sheets!", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Laporan terverifikasi sensor berhasil disimpan!", Toast.LENGTH_SHORT).show();
+            }
             finish();
         } else {
             Toast.makeText(this, "Gagal menyimpan laporan ke database", Toast.LENGTH_LONG).show();

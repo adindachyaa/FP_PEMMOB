@@ -16,8 +16,8 @@ import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.its.laporlens.R;
 import com.its.laporlens.models.Report;
+import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.ImageUtils;
-import com.its.laporlens.utils.UiAnimHelper;
 
 import java.util.List;
 import java.util.Locale;
@@ -34,13 +34,16 @@ public class ReportAdapter extends ArrayAdapter<Report> {
     }
 
     private static class ViewHolder {
+        View viewStatusAccent;
         ImageView imgThumb;
         TextView txtStatus;
         TextView txtUrgency;
+        TextView txtCloudBadge;
         TextView txtTime;
         TextView txtTitle;
         TextView txtCategory;
         TextView txtLocation;
+        TextView txtPillCompass;
         TextView txtPillLux;
         ImageView imgPillGps;
         TextView txtPillGps;
@@ -53,17 +56,19 @@ public class ReportAdapter extends ArrayAdapter<Report> {
         if (convertView == null) {
             convertView = inflater.inflate(resource, parent, false);
             holder = new ViewHolder();
+            holder.viewStatusAccent = convertView.findViewById(R.id.viewStatusAccent);
             holder.imgThumb = convertView.findViewById(R.id.imgThumb);
             holder.txtStatus = convertView.findViewById(R.id.txtStatus);
             holder.txtUrgency = convertView.findViewById(R.id.txtUrgency);
+            holder.txtCloudBadge = convertView.findViewById(R.id.txtCloudBadge);
             holder.txtTime = convertView.findViewById(R.id.txtTime);
             holder.txtTitle = convertView.findViewById(R.id.txtTitle);
             holder.txtCategory = convertView.findViewById(R.id.txtCategory);
             holder.txtLocation = convertView.findViewById(R.id.txtLocation);
+            holder.txtPillCompass = convertView.findViewById(R.id.txtPillCompass);
             holder.txtPillLux = convertView.findViewById(R.id.txtPillLux);
             holder.imgPillGps = convertView.findViewById(R.id.imgPillGps);
             holder.txtPillGps = convertView.findViewById(R.id.txtPillGps);
-            UiAnimHelper.attachHoverEffect(convertView);
             convertView.setTag(holder);
         } else {
             holder = (ViewHolder) convertView.getTag();
@@ -76,15 +81,18 @@ public class ReportAdapter extends ArrayAdapter<Report> {
             holder.txtCategory.setText(report.getCategory());
             holder.txtTime.setText(formatShortTime(report.getCreatedAt()));
 
-            // Status Badge
+            // Status Badge + Vertical Accent Strip
             String status = report.getStatus() != null ? report.getStatus() : "Menunggu";
             holder.txtStatus.setText(status);
             if ("Selesai".equalsIgnoreCase(status)) {
                 applyBadgeStyle(ctx, holder.txtStatus, R.color.success, R.color.success_bg);
+                holder.viewStatusAccent.setBackgroundColor(ContextCompat.getColor(ctx, R.color.success));
             } else if ("Diproses".equalsIgnoreCase(status)) {
                 applyBadgeStyle(ctx, holder.txtStatus, R.color.warning, R.color.warning_bg);
+                holder.viewStatusAccent.setBackgroundColor(ContextCompat.getColor(ctx, R.color.warning));
             } else {
                 applyBadgeStyle(ctx, holder.txtStatus, R.color.danger, R.color.danger_bg);
+                holder.viewStatusAccent.setBackgroundColor(ContextCompat.getColor(ctx, R.color.danger));
             }
 
             // Urgency Badge
@@ -98,6 +106,14 @@ public class ReportAdapter extends ArrayAdapter<Report> {
                 applyBadgeStyle(ctx, holder.txtUrgency, R.color.primary, R.color.primary_soft);
             }
 
+            // Cloud Sync Badge
+            if (report.isSynced()) {
+                holder.txtCloudBadge.setVisibility(View.VISIBLE);
+                applyBadgeStyle(ctx, holder.txtCloudBadge, R.color.teal, R.color.teal_soft);
+            } else {
+                holder.txtCloudBadge.setVisibility(View.GONE);
+            }
+
             // Address / Location
             String addr = report.getAddress();
             if (addr != null && !addr.trim().isEmpty()) {
@@ -108,7 +124,9 @@ public class ReportAdapter extends ArrayAdapter<Report> {
                 holder.txtLocation.setText("Area Kampus ITS Surabaya");
             }
 
-            // Sensor Pills (Light + GPS)
+            // 3 Sensor Pills
+            String compassShort = SensorSnapshotHelper.getCompassShort(report.getAzimuth());
+            holder.txtPillCompass.setText(String.format(Locale.US, "%.0f° %s", report.getAzimuth(), compassShort));
             holder.txtPillLux.setText(String.format(Locale.US, "%.0f Lux", report.getLightLux()));
 
             if (report.isMockLocation()) {
@@ -125,7 +143,7 @@ public class ReportAdapter extends ArrayAdapter<Report> {
                 holder.imgPillGps.setColorFilter(ContextCompat.getColor(ctx, R.color.textSecondary));
             }
 
-            // Async Thumbnail Loading with View Tag Check (Zero ANR)
+            // Async Thumbnail Loading
             String photoPath = report.getPhotoPath();
             holder.imgThumb.setTag(photoPath);
             holder.imgThumb.setImageResource(R.drawable.ic_empty_reports);
@@ -162,7 +180,6 @@ public class ReportAdapter extends ArrayAdapter<Report> {
         if (createdAt == null || createdAt.length() < 16) {
             return createdAt != null ? createdAt : "-";
         }
-        // "yyyy-MM-dd HH:mm:ss" -> "dd/MM HH:mm"
         return createdAt.substring(8, 10) + "/" + createdAt.substring(5, 7) + " " + createdAt.substring(11, 16);
     }
 }

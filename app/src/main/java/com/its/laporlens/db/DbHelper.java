@@ -19,13 +19,13 @@ import java.util.Locale;
 public class DbHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "laporlens.db";
-    private static final int DATABASE_VERSION = 5;
+    private static final int DATABASE_VERSION = 6;
 
     public static final String ROLE_ADMIN = "admin";
     public static final String ROLE_MAHASISWA = "mahasiswa";
     public static final String DEFAULT_ADMIN_NRP = "0000000001";
 
-    private static final String HISTORY_CREATE_SQL = "CREATE TABLE status_history (" +
+    private static final String HISTORY_CREATE_SQL = "CREATE TABLE IF NOT EXISTS status_history (" +
             "id INTEGER PRIMARY KEY AUTOINCREMENT," +
             "report_id INTEGER NOT NULL," +
             "status TEXT NOT NULL," +
@@ -33,34 +33,6 @@ public class DbHelper extends SQLiteOpenHelper {
             "changed_by TEXT," +
             "changed_at TEXT NOT NULL" +
             ")";
-
-    private static final String REPORTS_CREATE_SQL = "CREATE TABLE reports (" +
-            "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-            "reporter_nrp TEXT NOT NULL," +
-            "reporter_name TEXT NOT NULL," +
-            "title TEXT NOT NULL," +
-            "category TEXT NOT NULL," +
-            "urgency TEXT NOT NULL," +
-            "description TEXT NOT NULL," +
-            "status TEXT NOT NULL DEFAULT 'Menunggu'," +
-            "follow_up_note TEXT," +
-            "photo_path TEXT NOT NULL," +
-            "latitude REAL," +
-            "longitude REAL," +
-            "gps_accuracy REAL," +
-            "is_mock_location INTEGER DEFAULT 0," +
-            "address TEXT," +
-            "light_lux REAL," +
-            "light_condition TEXT," +
-            "ai_consistency_note TEXT," +
-            "created_at TEXT NOT NULL" +
-            ")";
-
-    // Kolom yang dipertahankan saat migrasi (tanpa pitch, roll, is_stable, azimuth)
-    private static final String REPORTS_COLUMNS =
-            "id, reporter_nrp, reporter_name, title, category, urgency, description, status, follow_up_note, " +
-            "photo_path, latitude, longitude, gps_accuracy, is_mock_location, address, " +
-            "light_lux, light_condition, ai_consistency_note, created_at";
 
     public DbHelper(Context context) {
         super(context.getApplicationContext(), DATABASE_NAME, null, DATABASE_VERSION);
@@ -77,7 +49,33 @@ public class DbHelper extends SQLiteOpenHelper {
                 "role TEXT NOT NULL DEFAULT 'mahasiswa'" +
                 ")";
 
-        String createReportsTable = REPORTS_CREATE_SQL;
+        String createReportsTable = "CREATE TABLE reports (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "reporter_nrp TEXT NOT NULL," +
+                "reporter_name TEXT NOT NULL," +
+                "title TEXT NOT NULL," +
+                "category TEXT NOT NULL," +
+                "urgency TEXT NOT NULL," +
+                "description TEXT NOT NULL," +
+                "status TEXT NOT NULL DEFAULT 'Menunggu'," +
+                "follow_up_note TEXT," +
+                "photo_path TEXT NOT NULL," +
+                "latitude REAL," +
+                "longitude REAL," +
+                "gps_accuracy REAL," +
+                "is_mock_location INTEGER DEFAULT 0," +
+                "address TEXT," +
+                "azimuth REAL DEFAULT 0," +
+                "pitch REAL DEFAULT 0," +
+                "roll REAL DEFAULT 0," +
+                "light_lux REAL," +
+                "light_condition TEXT," +
+                "is_stable INTEGER DEFAULT 1," +
+                "ai_consistency_note TEXT," +
+                "weather_info TEXT," +
+                "is_synced INTEGER DEFAULT 0," +
+                "created_at TEXT NOT NULL" +
+                ")";
 
         db.execSQL(createUsersTable);
         db.execSQL(createReportsTable);
@@ -87,58 +85,30 @@ public class DbHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // Migrasi bertahap tanpa menghapus data pengguna/laporan.
-        if (oldVersion < 2) {
-            // v1 -> v2: hapus kolom pitch, roll, is_stable (diganti fitur Mic).
-            db.beginTransaction();
-            try {
-                db.execSQL("ALTER TABLE reports RENAME TO reports_old");
-                db.execSQL(REPORTS_CREATE_SQL);
-                db.execSQL("INSERT INTO reports (" + REPORTS_COLUMNS + ") SELECT " + REPORTS_COLUMNS + " FROM reports_old");
-                db.execSQL("DROP TABLE reports_old");
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
-            }
-        }
         if (oldVersion < 3) {
-            // v2 -> v3: tabel riwayat status + isi awal dari data laporan yang sudah ada.
-            db.beginTransaction();
-            try {
-                db.execSQL(HISTORY_CREATE_SQL);
-                db.execSQL("INSERT INTO status_history (report_id, status, note, changed_by, changed_at) " +
-                        "SELECT id, 'Menunggu', 'Laporan dibuat', reporter_name, created_at FROM reports ORDER BY id");
-                db.execSQL("INSERT INTO status_history (report_id, status, note, changed_by, changed_at) " +
-                        "SELECT id, status, follow_up_note, 'Pengelola', created_at FROM reports " +
-                        "WHERE status <> 'Menunggu' ORDER BY id");
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
-            }
-        }
-        if (oldVersion < 4) {
-            // v3 -> v4: hapus kolom azimuth (kompas dihapus).
-            db.beginTransaction();
-            try {
-                db.execSQL("ALTER TABLE reports RENAME TO reports_old");
-                db.execSQL(REPORTS_CREATE_SQL);
-                db.execSQL("INSERT INTO reports (" + REPORTS_COLUMNS + ") SELECT " + REPORTS_COLUMNS + " FROM reports_old");
-                db.execSQL("DROP TABLE reports_old");
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
-            }
+            db.execSQL(HISTORY_CREATE_SQL);
         }
         if (oldVersion < 5) {
-            // v4 -> v5: tambah kolom role pada users + akun admin bawaan.
-            db.beginTransaction();
-            try {
-                db.execSQL("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'mahasiswa'");
-                seedDefaultAdmin(db);
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
-            }
+            safeAddColumn(db, "users", "role", "TEXT NOT NULL DEFAULT 'mahasiswa'");
+            seedDefaultAdmin(db);
+        }
+        if (oldVersion < 6) {
+            safeAddColumn(db, "reports", "azimuth", "REAL DEFAULT 0");
+            safeAddColumn(db, "reports", "pitch", "REAL DEFAULT 0");
+            safeAddColumn(db, "reports", "roll", "REAL DEFAULT 0");
+            safeAddColumn(db, "reports", "is_stable", "INTEGER DEFAULT 1");
+            safeAddColumn(db, "reports", "weather_info", "TEXT");
+            safeAddColumn(db, "reports", "is_synced", "INTEGER DEFAULT 0");
+            db.execSQL(HISTORY_CREATE_SQL);
+            seedDefaultAdmin(db);
+        }
+    }
+
+    private void safeAddColumn(SQLiteDatabase db, String table, String column, String definition) {
+        try {
+            db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+        } catch (Exception ignored) {
+            // Kolom sudah ada
         }
     }
 
@@ -190,6 +160,7 @@ public class DbHelper extends SQLiteOpenHelper {
         values.put("nama", nama.trim());
         values.put("departemen", departemen.trim());
         values.put("password_hash", passwordHash);
+        values.put("role", ROLE_MAHASISWA);
 
         long result = db.insert("users", null, values);
         return result != -1;
@@ -232,6 +203,9 @@ public class DbHelper extends SQLiteOpenHelper {
     public long insertReport(Report r) {
         if (r == null) return -1;
         SQLiteDatabase db = this.getWritableDatabase();
+        String createdAt = safeStr(r.getCreatedAt(), nowString());
+        String status = safeStr(r.getStatus(), "Menunggu");
+
         ContentValues cv = new ContentValues();
         cv.put("reporter_nrp", safeStr(r.getReporterNrp(), "-"));
         cv.put("reporter_name", safeStr(r.getReporterName(), "Mahasiswa ITS"));
@@ -239,7 +213,7 @@ public class DbHelper extends SQLiteOpenHelper {
         cv.put("category", safeStr(r.getCategory(), "Lainnya"));
         cv.put("urgency", safeStr(r.getUrgency(), "Sedang"));
         cv.put("description", safeStr(r.getDescription(), "-"));
-        cv.put("status", safeStr(r.getStatus(), "Menunggu"));
+        cv.put("status", status);
         cv.put("follow_up_note", r.getFollowUpNote());
         cv.put("photo_path", safeStr(r.getPhotoPath(), ""));
         cv.put("latitude", r.getLatitude());
@@ -247,17 +221,22 @@ public class DbHelper extends SQLiteOpenHelper {
         cv.put("gps_accuracy", r.getGpsAccuracy());
         cv.put("is_mock_location", r.isMockLocation() ? 1 : 0);
         cv.put("address", safeStr(r.getAddress(), "Kampus ITS Sukolilo"));
+        cv.put("azimuth", r.getAzimuth());
+        cv.put("pitch", r.getPitch());
+        cv.put("roll", r.getRoll());
         cv.put("light_lux", r.getLightLux());
         cv.put("light_condition", safeStr(r.getLightCondition(), "Indoor"));
+        cv.put("is_stable", r.isStable() ? 1 : 0);
         cv.put("ai_consistency_note", safeStr(r.getAiConsistencyNote(), ""));
-        cv.put("created_at", safeStr(r.getCreatedAt(), ""));
+        cv.put("weather_info", safeStr(r.getWeatherInfo(), ""));
+        cv.put("is_synced", r.isSynced() ? 1 : 0);
+        cv.put("created_at", createdAt);
 
-        long newId = db.insert("reports", null, cv);
-        if (newId != -1) {
-            addStatusHistory(db, (int) newId, safeStr(r.getStatus(), "Menunggu"), "Laporan dibuat",
-                    safeStr(r.getReporterName(), "Mahasiswa ITS"), safeStr(r.getCreatedAt(), nowString()));
+        long id = db.insert("reports", null, cv);
+        if (id > 0) {
+            addStatusHistory(db, (int) id, status, "Laporan dibuat", safeStr(r.getReporterName(), "Mahasiswa ITS"), createdAt);
         }
-        return newId;
+        return id;
     }
 
     public List<Report> getAllReports() {
@@ -295,7 +274,6 @@ public class DbHelper extends SQLiteOpenHelper {
         return updateReportStatus(id, status, note, null);
     }
 
-    /** Ubah status + catat ke riwayat status (changedBy = nama pengubah). */
     public boolean updateReportStatus(int id, String status, String note, String changedBy) {
         SQLiteDatabase db = this.getWritableDatabase();
         String safeStatus = safeStr(status, "Menunggu");
@@ -321,7 +299,6 @@ public class DbHelper extends SQLiteOpenHelper {
         db.insert("status_history", null, h);
     }
 
-    /** Riwayat status laporan, urut dari yang paling lama ke terbaru. */
     public List<StatusHistory> getStatusHistory(int reportId) {
         List<StatusHistory> list = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
@@ -345,8 +322,12 @@ public class DbHelper extends SQLiteOpenHelper {
         return list;
     }
 
-    private static String nowString() {
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+    public boolean markReportSynced(int id, boolean synced) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("is_synced", synced ? 1 : 0);
+        int rows = db.update("reports", cv, "id=?", new String[]{String.valueOf(id)});
+        return rows > 0;
     }
 
     public boolean deleteReport(int id) {
@@ -354,6 +335,10 @@ public class DbHelper extends SQLiteOpenHelper {
         int rows = db.delete("reports", "id=?", new String[]{String.valueOf(id)});
         db.delete("status_history", "report_id=?", new String[]{String.valueOf(id)});
         return rows > 0;
+    }
+
+    private static String nowString() {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
     }
 
     private Report cursorToReport(Cursor c) {
@@ -373,11 +358,33 @@ public class DbHelper extends SQLiteOpenHelper {
         r.setGpsAccuracy(c.getDouble(c.getColumnIndexOrThrow("gps_accuracy")));
         r.setMockLocation(c.getInt(c.getColumnIndexOrThrow("is_mock_location")) == 1);
         r.setAddress(safeStr(c.getString(c.getColumnIndexOrThrow("address")), ""));
+
+        r.setAzimuth(getDoubleOrDefault(c, "azimuth", 0.0));
+        r.setPitch(getDoubleOrDefault(c, "pitch", 0.0));
+        r.setRoll(getDoubleOrDefault(c, "roll", 0.0));
         r.setLightLux(c.getDouble(c.getColumnIndexOrThrow("light_lux")));
         r.setLightCondition(safeStr(c.getString(c.getColumnIndexOrThrow("light_condition")), "Indoor"));
+        r.setStable(getIntOrDefault(c, "is_stable", 1) == 1);
         r.setAiConsistencyNote(c.getString(c.getColumnIndexOrThrow("ai_consistency_note")));
+        r.setWeatherInfo(getStringOrDefault(c, "weather_info", ""));
+        r.setSynced(getIntOrDefault(c, "is_synced", 0) == 1);
         r.setCreatedAt(safeStr(c.getString(c.getColumnIndexOrThrow("created_at")), ""));
         return r;
+    }
+
+    private double getDoubleOrDefault(Cursor c, String col, double fallback) {
+        int idx = c.getColumnIndex(col);
+        return idx >= 0 && !c.isNull(idx) ? c.getDouble(idx) : fallback;
+    }
+
+    private int getIntOrDefault(Cursor c, String col, int fallback) {
+        int idx = c.getColumnIndex(col);
+        return idx >= 0 && !c.isNull(idx) ? c.getInt(idx) : fallback;
+    }
+
+    private String getStringOrDefault(Cursor c, String col, String fallback) {
+        int idx = c.getColumnIndex(col);
+        return idx >= 0 && !c.isNull(idx) ? c.getString(idx) : fallback;
     }
 
     private String safeStr(String value, String fallback) {

@@ -9,7 +9,6 @@ import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,24 +22,23 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.its.laporlens.R;
 import com.its.laporlens.db.DbHelper;
 import com.its.laporlens.models.Report;
-import com.its.laporlens.models.StatusHistory;
 import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.ExportHelper;
+import com.its.laporlens.utils.GoogleSheetsHelper;
 import com.its.laporlens.utils.ImageUtils;
 import com.its.laporlens.utils.SessionManager;
 
-import java.util.List;
 import java.util.Locale;
 
 public class DetailReportActivity extends AppCompatActivity {
 
     private ImageView imgPhoto;
-    private TextView txtReportIdBadge, txtStatus, txtUrgency, txtCategory, txtTitle, txtDesc;
+    private TextView txtReportIdBadge, txtDetCloudBadge, txtStatus, txtUrgency, txtCategory, txtTitle, txtDesc;
     private TextView txtDetReporter, txtDetTime, txtDetAddr;
-    private TextView txtDetGps, txtDetMock;
-    private TextView txtDetLight, txtDetLightCond;
+    private TextView txtDetGps, txtDetMock, txtDetCompass, txtDetCompassDir;
+    private TextView txtDetTilt, txtDetTiltAngles, txtDetLight, txtDetLightCond, txtDetWeather;
     private TextView txtDetAi, txtDetFollowUp;
-    private LinearLayout layoutStatusHistory;
+    private Button btnSyncCloudDetail;
 
     private DbHelper db;
     private SessionManager session;
@@ -90,11 +88,13 @@ public class DetailReportActivity extends AppCompatActivity {
         findViewById(R.id.btnMapExternal).setOnClickListener(v -> openExternalMaps());
         findViewById(R.id.btnCall).setOnClickListener(v -> dialItsFacilityManager());
         findViewById(R.id.btnPdf).setOnClickListener(v -> exportCurrentPdf());
+        btnSyncCloudDetail.setOnClickListener(v -> syncCurrentReportToCloud());
     }
 
     private void bindViews() {
         imgPhoto = findViewById(R.id.imgPhoto);
         txtReportIdBadge = findViewById(R.id.txtReportIdBadge);
+        txtDetCloudBadge = findViewById(R.id.txtDetCloudBadge);
         txtStatus = findViewById(R.id.txtStatus);
         txtUrgency = findViewById(R.id.txtUrgency);
         txtCategory = findViewById(R.id.txtCategory);
@@ -107,12 +107,17 @@ public class DetailReportActivity extends AppCompatActivity {
 
         txtDetGps = findViewById(R.id.txtDetGps);
         txtDetMock = findViewById(R.id.txtDetMock);
+        txtDetCompass = findViewById(R.id.txtDetCompass);
+        txtDetCompassDir = findViewById(R.id.txtDetCompassDir);
+        txtDetTilt = findViewById(R.id.txtDetTilt);
+        txtDetTiltAngles = findViewById(R.id.txtDetTiltAngles);
         txtDetLight = findViewById(R.id.txtDetLight);
         txtDetLightCond = findViewById(R.id.txtDetLightCond);
+        txtDetWeather = findViewById(R.id.txtDetWeather);
 
         txtDetAi = findViewById(R.id.txtDetAi);
         txtDetFollowUp = findViewById(R.id.txtDetFollowUp);
-        layoutStatusHistory = findViewById(R.id.layoutStatusHistory);
+        btnSyncCloudDetail = findViewById(R.id.btnSyncCloudDetail);
     }
 
     private void loadReportData() {
@@ -124,6 +129,11 @@ public class DetailReportActivity extends AppCompatActivity {
         }
 
         txtReportIdBadge.setText("Laporan #" + report.getId());
+        txtDetCloudBadge.setText(report.isSynced() ? "Cloud ✓" : "Lokal");
+        btnSyncCloudDetail.setText(report.isSynced()
+                ? "Kirim Ulang ke Google Sheets (Tersinkron ✓)"
+                : "Sinkronkan ke Google Sheets");
+
         txtCategory.setText(report.getCategory());
         txtTitle.setText(report.getTitle());
         txtDesc.setText(report.getDescription());
@@ -156,7 +166,7 @@ public class DetailReportActivity extends AppCompatActivity {
         txtDetAddr.setText(report.getAddress() != null && !report.getAddress().isEmpty()
                 ? report.getAddress() : "Kampus ITS Sukolilo, Surabaya");
 
-        // 4 Sensor Grid
+        // 4 Sensor Grid + Weather
         txtDetGps.setText(String.format(Locale.US, "%.5f, %.5f", report.getLatitude(), report.getLongitude()));
         if (report.isMockLocation()) {
             txtDetMock.setText("MOCK GPS TERDETEKSI!");
@@ -166,10 +176,24 @@ public class DetailReportActivity extends AppCompatActivity {
             txtDetMock.setTextColor(ContextCompat.getColor(this, R.color.success));
         }
 
+        txtDetCompass.setText(String.format(Locale.US, "%.1f°", report.getAzimuth()));
+        txtDetCompassDir.setText(String.format(Locale.US, "%s (%s)",
+                SensorSnapshotHelper.getCompassDirection(report.getAzimuth()),
+                SensorSnapshotHelper.getCompassShort(report.getAzimuth())));
+
+        String tiltLabel = SensorSnapshotHelper.classifyTilt(report.getPitch());
+        txtDetTilt.setText(tiltLabel + " (" + (report.isStable() ? "Stabil" : "Goyang") + ")");
+        txtDetTiltAngles.setText(String.format(Locale.US, "Pitch %.1f° • Roll %.1f°", report.getPitch(), report.getRoll()));
+
         txtDetLight.setText(String.format(Locale.US, "%.1f Lux", report.getLightLux()));
         String lightCond = report.getLightCondition() != null ? report.getLightCondition()
                 : SensorSnapshotHelper.classifyLight(report.getLightLux());
         txtDetLightCond.setText("Kondisi: " + lightCond);
+
+        String weather = report.getWeatherInfo();
+        txtDetWeather.setText((weather != null && !weather.trim().isEmpty())
+                ? "Cuaca (Open-Meteo): " + weather
+                : "Cuaca saat kejadian: Tidak tercatat (offline)");
 
         // AI & Follow Up Notes
         String aiNote = report.getAiConsistencyNote();
@@ -189,7 +213,6 @@ public class DetailReportActivity extends AppCompatActivity {
         }
 
         // Load Hero Photo Async
-        renderStatusHistory();
         if (report.getPhotoPath() != null && !report.getPhotoPath().isEmpty()) {
             ImageUtils.loadBitmapAsync(report.getPhotoPath(), 1080, 720, false, bitmap -> {
                 if (bitmap != null) {
@@ -201,76 +224,31 @@ public class DetailReportActivity extends AppCompatActivity {
         }
     }
 
-    private void renderStatusHistory() {
-        layoutStatusHistory.removeAllViews();
-        List<StatusHistory> history = db.getStatusHistory(reportId);
-        float d = getResources().getDisplayMetrics().density;
-
-        if (history.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("Belum ada riwayat status.");
-            empty.setTextSize(12f);
-            empty.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
-            layoutStatusHistory.addView(empty);
+    private void syncCurrentReportToCloud() {
+        if (report == null) return;
+        String url = session.getSheetsWebhookUrl();
+        if (url == null || url.trim().isEmpty()) {
+            Toast.makeText(this, "Atur URL Google Apps Script di menu Profil Dashboard terlebih dahulu", Toast.LENGTH_LONG).show();
             return;
         }
-
-        // Tampilkan dari yang terbaru di atas (timeline).
-        for (int i = history.size() - 1; i >= 0; i--) {
-            StatusHistory h = history.get(i);
-            boolean latest = (i == history.size() - 1);
-
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            rowParams.bottomMargin = Math.round(10 * d);
-            row.setLayoutParams(rowParams);
-
-            TextView dot = new TextView(this);
-            dot.setText("\u25CF");
-            dot.setTextSize(latest ? 16f : 12f);
-            dot.setTextColor(ContextCompat.getColor(this, statusColor(h.getStatus())));
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
-                    Math.round(22 * d), LinearLayout.LayoutParams.WRAP_CONTENT);
-            dot.setLayoutParams(dotParams);
-
-            LinearLayout col = new LinearLayout(this);
-            col.setOrientation(LinearLayout.VERTICAL);
-            col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView title = new TextView(this);
-            title.setText(h.getStatus() + (latest ? "  (terkini)" : ""));
-            title.setTextSize(13f);
-            title.setTypeface(null, android.graphics.Typeface.BOLD);
-            title.setTextColor(ContextCompat.getColor(this, statusColor(h.getStatus())));
-            col.addView(title);
-
-            TextView meta = new TextView(this);
-            String by = (h.getChangedBy() != null && !h.getChangedBy().isEmpty()) ? " \u2022 oleh " + h.getChangedBy() : "";
-            meta.setText(h.getChangedAt() + by);
-            meta.setTextSize(11f);
-            meta.setTextColor(ContextCompat.getColor(this, R.color.textSecondary));
-            col.addView(meta);
-
-            if (h.getNote() != null && !h.getNote().trim().isEmpty()) {
-                TextView note = new TextView(this);
-                note.setText(h.getNote().trim());
-                note.setTextSize(12f);
-                note.setTextColor(ContextCompat.getColor(this, R.color.textPrimary));
-                col.addView(note);
+        btnSyncCloudDetail.setEnabled(false);
+        btnSyncCloudDetail.setText("Mengirim ke Google Sheets...");
+        GoogleSheetsHelper.syncSingleReport(url, report, new GoogleSheetsHelper.SyncCallback() {
+            @Override
+            public void onSuccess(String message) {
+                db.markReportSynced(report.getId(), true);
+                btnSyncCloudDetail.setEnabled(true);
+                Toast.makeText(DetailReportActivity.this, message + " ✓", Toast.LENGTH_SHORT).show();
+                loadReportData();
             }
 
-            row.addView(dot);
-            row.addView(col);
-            layoutStatusHistory.addView(row);
-        }
-    }
-
-    private int statusColor(String status) {
-        if ("Selesai".equalsIgnoreCase(status)) return R.color.success;
-        if ("Diproses".equalsIgnoreCase(status)) return R.color.warning;
-        return R.color.danger;
+            @Override
+            public void onError(String error) {
+                btnSyncCloudDetail.setEnabled(true);
+                Toast.makeText(DetailReportActivity.this, error, Toast.LENGTH_LONG).show();
+                loadReportData();
+            }
+        });
     }
 
     private void showUpdateStatusDialog() {
@@ -305,7 +283,7 @@ public class DetailReportActivity extends AppCompatActivity {
                     ? spinnerStatus.getSelectedItem().toString() : "Menunggu";
             String newNote = editNote.getText() != null ? editNote.getText().toString().trim() : "";
 
-            if (db.updateReportStatus(reportId, newStatus, newNote, new com.its.laporlens.utils.SessionManager(this).getNama())) {
+            if (db.updateReportStatus(reportId, newStatus, newNote, session.getNama())) {
                 Toast.makeText(DetailReportActivity.this, "Status laporan diperbarui: " + newStatus, Toast.LENGTH_SHORT).show();
                 loadReportData();
             } else {
@@ -330,7 +308,6 @@ public class DetailReportActivity extends AppCompatActivity {
         if (mapIntent.resolveActivity(getPackageManager()) != null) {
             startActivity(mapIntent);
         } else {
-            // Fallback ke aplikasi peta generik bila Google Maps tidak terpasang
             Intent genericIntent = new Intent(Intent.ACTION_VIEW, geoUri);
             if (genericIntent.resolveActivity(getPackageManager()) != null) {
                 startActivity(genericIntent);

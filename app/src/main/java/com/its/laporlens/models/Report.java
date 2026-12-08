@@ -16,9 +16,15 @@ public class Report {
     private double gpsAccuracy;
     private boolean isMockLocation;
     private String address;
+    private double azimuth;
+    private double pitch;
+    private double roll;
     private double lightLux;
     private String lightCondition;
+    private boolean isStable;
     private String aiConsistencyNote;
+    private String weatherInfo;
+    private boolean isSynced;
     private String createdAt;
 
     public Report() {}
@@ -68,14 +74,32 @@ public class Report {
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
 
+    public double getAzimuth() { return azimuth; }
+    public void setAzimuth(double azimuth) { this.azimuth = azimuth; }
+
+    public double getPitch() { return pitch; }
+    public void setPitch(double pitch) { this.pitch = pitch; }
+
+    public double getRoll() { return roll; }
+    public void setRoll(double roll) { this.roll = roll; }
+
     public double getLightLux() { return lightLux; }
     public void setLightLux(double lightLux) { this.lightLux = lightLux; }
 
     public String getLightCondition() { return lightCondition; }
     public void setLightCondition(String lightCondition) { this.lightCondition = lightCondition; }
 
+    public boolean isStable() { return isStable; }
+    public void setStable(boolean stable) { isStable = stable; }
+
     public String getAiConsistencyNote() { return aiConsistencyNote; }
     public void setAiConsistencyNote(String aiConsistencyNote) { this.aiConsistencyNote = aiConsistencyNote; }
+
+    public String getWeatherInfo() { return weatherInfo; }
+    public void setWeatherInfo(String weatherInfo) { this.weatherInfo = weatherInfo; }
+
+    public boolean isSynced() { return isSynced; }
+    public void setSynced(boolean synced) { isSynced = synced; }
 
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }

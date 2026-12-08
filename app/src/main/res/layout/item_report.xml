@@ -3,219 +3,274 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:stateListAnimator="@animator/card_hover_lift"
     app:cardBackgroundColor="@color/surface"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="2dp"
-    app:rippleColor="@color/ripple_soft"
+    app:cardCornerRadius="15dp"
+    app:cardElevation="1.5dp"
     app:strokeColor="@color/border"
     app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="12dp">
+        android:orientation="horizontal">
 
-        <!-- Top Content Row -->
+        <!-- Colored Vertical Status Accent Bar -->
+        <View
+            android:id="@+id/viewStatusAccent"
+            android:layout_width="5dp"
+            android:layout_height="match_parent"
+            android:background="@color/danger" />
+
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:padding="11dp">
 
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/imgThumb"
-                android:layout_width="88dp"
-                android:layout_height="88dp"
-                android:background="@color/surface_alt"
-                android:scaleType="centerCrop"
-                app:shapeAppearanceOverlay="@style/RoundedImage12" />
-
+            <!-- Top Content Row -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:orientation="horizontal">
 
-                <!-- Badges row -->
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/imgThumb"
+                    android:layout_width="86dp"
+                    android:layout_height="86dp"
+                    android:background="@color/surface_alt"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/RoundedImage12" />
+
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_marginStart="11dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <!-- Badges row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/txtStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:paddingStart="7dp"
+                            android:paddingTop="2dp"
+                            android:paddingEnd="7dp"
+                            android:paddingBottom="2dp"
+                            android:text="Menunggu"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtUrgency"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:paddingStart="6dp"
+                            android:paddingTop="2dp"
+                            android:paddingEnd="6dp"
+                            android:paddingBottom="2dp"
+                            android:text="Sedang"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtCloudBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:background="@drawable/bg_badge_rounded"
+                            android:paddingStart="5dp"
+                            android:paddingTop="2dp"
+                            android:paddingEnd="5dp"
+                            android:paddingBottom="2dp"
+                            android:text="Cloud ✓"
+                            android:textColor="@color/teal"
+                            android:textSize="9sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/txtTime"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="12:30"
+                            android:textColor="@color/textSecondary"
+                            android:textSize="9.5sp" />
+                    </LinearLayout>
 
                     <TextView
-                        android:id="@+id/txtStatus"
-                        android:layout_width="wrap_content"
+                        android:id="@+id/txtTitle"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_badge_rounded"
-                        android:paddingStart="8dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="2dp"
-                        android:text="Menunggu"
-                        android:textSize="10sp"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Judul Laporan"
+                        android:textColor="@color/textPrimary"
+                        android:textSize="14.5sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/txtUrgency"
-                        android:layout_width="wrap_content"
+                        android:id="@+id/txtCategory"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:background="@drawable/bg_badge_rounded"
-                        android:paddingStart="7dp"
-                        android:paddingTop="2dp"
-                        android:paddingEnd="7dp"
-                        android:paddingBottom="2dp"
-                        android:text="Sedang"
-                        android:textSize="10sp"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Listrik &amp; Lampu"
+                        android:textColor="@color/teal"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
-                    <Space
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <TextView
-                        android:id="@+id/txtTime"
-                        android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="12:30"
-                        android:textColor="@color/textSecondary"
-                        android:textSize="10sp" />
+                        android:layout_marginTop="4dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:contentDescription="Lokasi"
+                            android:src="@drawable/ic_gps"
+                            app:tint="@color/accent" />
+
+                        <TextView
+                            android:id="@+id/txtLocation"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Kampus ITS Sukolilo"
+                            android:textColor="@color/textSecondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
                 </LinearLayout>
+            </LinearLayout>
 
-                <!-- Title -->
-                <TextView
-                    android:id="@+id/txtTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Lampu Koridor Gedung Informatika Mati"
-                    android:textColor="@color/textPrimary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+            <!-- Bottom Row: 3 Mini Sensor Pills -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:orientation="horizontal">
 
-                <!-- Category -->
-                <TextView
-                    android:id="@+id/txtCategory"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Listrik &amp; Lampu"
-                    android:textColor="@color/primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <!-- Address -->
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_sensor_pill"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingStart="5dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="4dp">
 
                     <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
-                        android:contentDescription="Lokasi"
-                        android:src="@drawable/ic_gps"
-                        app:tint="@color/textSecondary" />
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:contentDescription="Kompas"
+                        android:src="@drawable/ic_compass"
+                        app:tint="@color/teal" />
 
                     <TextView
-                        android:id="@+id/txtLocation"
-                        android:layout_width="match_parent"
+                        android:id="@+id/txtPillCompass"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="Kampus ITS Sukolilo, Surabaya"
-                        android:textColor="@color/textSecondary"
-                        android:textSize="11sp" />
+                        android:text="180° S"
+                        android:textColor="@color/textPrimary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_sensor_pill"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingStart="5dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="4dp">
+
+                    <ImageView
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:contentDescription="Cahaya"
+                        android:src="@drawable/ic_light"
+                        app:tint="@color/warning" />
+
+                    <TextView
+                        android:id="@+id/txtPillLux"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="120 Lux"
+                        android:textColor="@color/textPrimary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/bg_sensor_pill"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingStart="5dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="4dp">
+
+                    <ImageView
+                        android:id="@+id/imgPillGps"
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:contentDescription="GPS"
+                        android:src="@drawable/ic_gps"
+                        app:tint="@color/success" />
+
+                    <TextView
+                        android:id="@+id/txtPillGps"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="±8m Asli"
+                        android:textColor="@color/textPrimary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
-
-        <!-- Bottom Row: 2 Mini Sensor Metadata Pills -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <!-- Pill 1: Light -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_sensor_pill"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingStart="6dp"
-                android:paddingTop="5dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:layout_width="12dp"
-                    android:layout_height="12dp"
-                    android:contentDescription="Cahaya"
-                    android:src="@drawable/ic_light"
-                    app:tint="@color/warning" />
-
-                <TextView
-                    android:id="@+id/txtPillLux"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="120 Lux"
-                    android:textColor="@color/textPrimary"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Pill 3: GPS Accuracy / Verification -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1.1"
-                android:background="@drawable/bg_sensor_pill"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingStart="6dp"
-                android:paddingTop="5dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="5dp">
-
-                <ImageView
-                    android:id="@+id/imgPillGps"
-                    android:layout_width="12dp"
-                    android:layout_height="12dp"
-                    android:contentDescription="GPS"
-                    android:src="@drawable/ic_gps"
-                    app:tint="@color/success" />
-
-                <TextView
-                    android:id="@+id/txtPillGps"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="±8m Asli"
-                    android:textColor="@color/textPrimary"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

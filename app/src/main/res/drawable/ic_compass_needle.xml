@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <!-- Outer dial ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#256D7B"
+        android:strokeWidth="1.8"
+        android:pathData="M14,2 A12,12 0 1,1 13.99,2 Z" />
+    <!-- North (Coral) needle -->
+    <path
+        android:fillColor="#C85A32"
+        android:pathData="M14,4 L17,14 L14,12.5 L11,14 Z" />
+    <!-- South (Marine) needle -->
+    <path
+        android:fillColor="#1D3557"
+        android:pathData="M14,24 L11,14 L14,15.5 L17,14 Z" />
+    <!-- Center pivot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M14,12.5 A1.5,1.5 0 1,1 13.99,12.5 Z" />
+</vector>

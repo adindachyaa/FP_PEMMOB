@@ -12,6 +12,9 @@ public class SessionManager {
     private static final String KEY_ROLE = "role";
     private static final String KEY_LAST_CATEGORY_FILTER = "last_category_filter";
     private static final String KEY_AUTO_DARK_MODE = "auto_dark_mode";
+    private static final String KEY_SHEETS_URL = "sheets_webhook_url";
+    private static final String KEY_LAST_LAT = "last_known_lat";
+    private static final String KEY_LAST_LNG = "last_known_lng";
 
     private final SharedPreferences pref;
     private final SharedPreferences.Editor editor;
@@ -40,30 +43,18 @@ public class SessionManager {
 
     public void logoutUser() {
         boolean autoDark = isAutoDarkMode();
+        String sheetsUrl = getSheetsWebhookUrl();
         editor.clear();
         editor.putBoolean(KEY_AUTO_DARK_MODE, autoDark);
+        editor.putString(KEY_SHEETS_URL, sheetsUrl);
         editor.apply();
     }
 
-    public String getNrp() {
-        return pref.getString(KEY_NRP, "");
-    }
-
-    public String getNama() {
-        return pref.getString(KEY_NAMA, "Mahasiswa ITS");
-    }
-
-    public String getDepartemen() {
-        return pref.getString(KEY_DEPARTEMEN, "ITS Surabaya");
-    }
-
-    public String getRole() {
-        return pref.getString(KEY_ROLE, "mahasiswa");
-    }
-
-    public boolean isAdmin() {
-        return "admin".equalsIgnoreCase(getRole());
-    }
+    public String getNrp() { return pref.getString(KEY_NRP, ""); }
+    public String getNama() { return pref.getString(KEY_NAMA, "Mahasiswa ITS"); }
+    public String getDepartemen() { return pref.getString(KEY_DEPARTEMEN, "ITS Surabaya"); }
+    public String getRole() { return pref.getString(KEY_ROLE, "mahasiswa"); }
+    public boolean isAdmin() { return "admin".equalsIgnoreCase(getRole()); }
 
     public void setLastCategoryFilter(String category) {
         editor.putString(KEY_LAST_CATEGORY_FILTER, category != null ? category : "Semua");
@@ -81,5 +72,37 @@ public class SessionManager {
 
     public boolean isAutoDarkMode() {
         return pref.getBoolean(KEY_AUTO_DARK_MODE, false);
+    }
+
+    public void setSheetsWebhookUrl(String url) {
+        editor.putString(KEY_SHEETS_URL, url != null ? url.trim() : "");
+        editor.apply();
+    }
+
+    public String getSheetsWebhookUrl() {
+        return pref.getString(KEY_SHEETS_URL, "");
+    }
+
+    public void saveLastCoordinates(double lat, double lng) {
+        if (lat == 0.0 && lng == 0.0) return;
+        editor.putString(KEY_LAST_LAT, String.valueOf(lat));
+        editor.putString(KEY_LAST_LNG, String.valueOf(lng));
+        editor.apply();
+    }
+
+    public double getLastLat() {
+        try {
+            return Double.parseDouble(pref.getString(KEY_LAST_LAT, "0"));
+        } catch (Exception e) {
+            return 0.0;
+        }
+    }
+
+    public double getLastLng() {
+        try {
+            return Double.parseDouble(pref.getString(KEY_LAST_LNG, "0"));
+        } catch (Exception e) {
+            return 0.0;
+        }
     }
 }

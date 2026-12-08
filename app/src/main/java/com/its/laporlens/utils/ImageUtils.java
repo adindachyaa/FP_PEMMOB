@@ -2,20 +2,28 @@ package com.its.laporlens.utils;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.media.ExifInterface;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import android.util.LruCache;
 
+import com.its.laporlens.sensors.SensorSnapshotHelper;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Helper dekode bitmap aman (hemat memori, koreksi rotasi EXIF, background thread, dan LRU cache thumbnail).
+ * Helper dekode bitmap aman (hemat memori, koreksi rotasi EXIF, background thread,
+ * LRU cache thumbnail, dan Forensic Sensor Watermark Stamping permanen ke JPEG).
  */
 public class ImageUtils {
 
@@ -30,6 +38,10 @@ public class ImageUtils {
 
     public interface BitmapCallback {
         void onLoaded(Bitmap bitmap);
+    }
+
+    public interface WatermarkCallback {
+        void onCompleted(boolean success);
     }
 
     public static void loadBitmapAsync(String path, int reqWidth, int reqHeight, boolean useCache, BitmapCallback callback) {
@@ -51,6 +63,102 @@ public class ImageUtils {
                 thumbCache.put(cacheKey, bmp);
             }
             mainHandler.post(() -> callback.onLoaded(bmp));
+        });
+    }
+
+    /**
+     * Membakar (stamp) watermark bukti forensik 4 sensor + cuaca secara permanen ke bagian bawah foto JPEG.
+     */
+    public static void stampForensicWatermark(
+            String photoPath,
+            String timestamp,
+            double lat,
+            double lng,
+            double accuracy,
+            boolean isMock,
+            double azimuth,
+            double pitch,
+            double lux,
+            String weatherShort,
+            WatermarkCallback callback
+    ) {
+        imageExecutor.execute(() -> {
+            if (photoPath == null || photoPath.trim().isEmpty()) {
+                mainHandler.post(() -> callback.onCompleted(false));
+                return;
+            }
+            Bitmap decoded = null;
+            Bitmap mutable = null;
+            try {
+                // Decode resolusi tinggi yang efisien (~1400px) agar watermark tajam & file tetap ringan
+                decoded = decodeSampledBitmap(photoPath, 1400, 1400);
+                if (decoded == null) {
+                    mainHandler.post(() -> callback.onCompleted(false));
+                    return;
+                }
+
+                mutable = decoded.copy(Bitmap.Config.ARGB_8888, true);
+                decoded.recycle();
+                decoded = null;
+
+                Canvas canvas = new Canvas(mutable);
+                int w = mutable.getWidth();
+                int h = mutable.getHeight();
+                float scale = Math.max(0.75f, w / 900f);
+
+                int barHeight = Math.round(108 * scale);
+                int top = Math.max(0, h - barHeight);
+
+                Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                bgPaint.setColor(Color.argb(198, 18, 24, 32));
+                canvas.drawRect(0, top, w, h, bgPaint);
+
+                // Garis aksen terracotta coral di tepi atas watermark
+                Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                accentPaint.setColor(Color.parseColor("#C85A32"));
+                canvas.drawRect(0, top, w, top + Math.max(3f, 4f * scale), accentPaint);
+
+                float padX = 20f * scale;
+                Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                titlePaint.setColor(Color.parseColor("#F5A97F"));
+                titlePaint.setTextSize(17f * scale);
+                titlePaint.setFakeBoldText(true);
+
+                Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                linePaint.setColor(Color.WHITE);
+                linePaint.setTextSize(15f * scale);
+
+                Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                subPaint.setColor(Color.parseColor("#D2E4EC"));
+                subPaint.setTextSize(14f * scale);
+
+                String headerText = "LAPORLENS ITS  •  VERIFIED SENSOR EVIDENCE";
+                String weatherText = (weatherShort != null && !weatherShort.isEmpty()) ? "  •  " + weatherShort : "";
+                String line1 = String.format(Locale.US, "%s%s", timestamp != null ? timestamp : "-", weatherText);
+                String line2 = String.format(Locale.US,
+                        "GPS %.5f, %.5f (±%.0fm %s)  |  %.0f° %s  |  %.0f Lux  |  %s",
+                        lat, lng, accuracy, isMock ? "MOCK!" : "Asli",
+                        azimuth, SensorSnapshotHelper.getCompassShort(azimuth),
+                        lux, SensorSnapshotHelper.classifyTilt(pitch));
+
+                canvas.drawText(headerText, padX, top + 28f * scale, titlePaint);
+                canvas.drawText(line1, padX, top + 56f * scale, linePaint);
+                canvas.drawText(line2, padX, top + 84f * scale, subPaint);
+
+                try (FileOutputStream fos = new FileOutputStream(photoPath)) {
+                    mutable.compress(Bitmap.CompressFormat.JPEG, 88, fos);
+                    fos.flush();
+                }
+
+                // Bersihkan cache jika ada entry lama untuk file ini
+                thumbCache.evictAll();
+                mainHandler.post(() -> callback.onCompleted(true));
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onCompleted(false));
+            } finally {
+                if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+                if (mutable != null && !mutable.isRecycled()) mutable.recycle();
+            }
         });
     }
 
@@ -94,9 +202,6 @@ public class ImageUtils {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
     }
 
-    /**
-     * Menghitung kecerahan rata-rata piksel foto (0 - 255) untuk validasi konsistensi sensor cahaya.
-     */
     public static double computeAverageBrightness(Bitmap bitmap) {
         if (bitmap == null) return 128.0;
         Bitmap small = Bitmap.createScaledBitmap(bitmap, 48, 48, true);

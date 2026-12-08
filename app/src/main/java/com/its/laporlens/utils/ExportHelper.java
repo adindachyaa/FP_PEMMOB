@@ -57,7 +57,7 @@ public class ExportHelper {
                 File file = new File(dir, fileName);
 
                 try (FileWriter writer = new FileWriter(file)) {
-                    writer.append("ID,Pelapor,NRP,Judul,Kategori,Urgensi,Status,Waktu,Latitude,Longitude,Akurasi_m,Mock_GPS,Lux,Kondisi_Cahaya,Alamat,Catatan_AI,Tindak_Lanjut\n");
+                    writer.append("ID,Pelapor,NRP,Judul,Kategori,Urgensi,Status,Waktu,Latitude,Longitude,Akurasi_m,Mock_GPS,Azimuth,Pitch,Roll,Lux,Kondisi_Cahaya,Stabil,Cuaca,Cloud_Sync,Alamat,Catatan_AI,Tindak_Lanjut\n");
                     for (Report r : reports) {
                         writer.append(String.valueOf(r.getId())).append(",");
                         writer.append(csvEscape(r.getReporterName())).append(",");
@@ -71,8 +71,14 @@ public class ExportHelper {
                         writer.append(String.format(Locale.US, "%.6f", r.getLongitude())).append(",");
                         writer.append(String.format(Locale.US, "%.1f", r.getGpsAccuracy())).append(",");
                         writer.append(r.isMockLocation() ? "Ya" : "Tidak").append(",");
+                        writer.append(String.format(Locale.US, "%.1f", r.getAzimuth())).append(",");
+                        writer.append(String.format(Locale.US, "%.1f", r.getPitch())).append(",");
+                        writer.append(String.format(Locale.US, "%.1f", r.getRoll())).append(",");
                         writer.append(String.format(Locale.US, "%.1f", r.getLightLux())).append(",");
                         writer.append(csvEscape(r.getLightCondition())).append(",");
+                        writer.append(r.isStable() ? "Stabil" : "Goyang").append(",");
+                        writer.append(csvEscape(r.getWeatherInfo())).append(",");
+                        writer.append(r.isSynced() ? "Ya" : "Belum").append(",");
                         writer.append(csvEscape(r.getAddress())).append(",");
                         writer.append(csvEscape(r.getAiConsistencyNote())).append(",");
                         writer.append(csvEscape(r.getFollowUpNote())).append("\n");
@@ -103,127 +109,129 @@ public class ExportHelper {
 
                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-                // Header Banner Slate Navy
-                paint.setColor(Color.parseColor("#2B4C7E"));
-                canvas.drawRect(0, 0, 595, 86, paint);
+                // Header Banner Deep Marine + Coral Strip
+                paint.setColor(Color.parseColor("#1D3557"));
+                canvas.drawRect(0, 0, 595, 82, paint);
+                paint.setColor(Color.parseColor("#C85A32"));
+                canvas.drawRect(0, 82, 595, 86, paint);
 
                 paint.setColor(Color.WHITE);
-                paint.setTextSize(20f);
+                paint.setTextSize(19f);
                 paint.setFakeBoldText(true);
-                canvas.drawText("LAPORLENS ITS — BUKTI LAPORAN FASILITAS", 36, 40, paint);
+                canvas.drawText("LAPORLENS ITS — BUKTI LAPORAN FASILITAS", 36, 38, paint);
 
-                paint.setTextSize(11f);
+                paint.setTextSize(10.5f);
                 paint.setFakeBoldText(false);
-                paint.setColor(Color.parseColor("#D6E4F5"));
-                canvas.drawText("Terverifikasi Sensor Kontekstual (GPS • Cahaya • Mic)", 36, 62, paint);
+                paint.setColor(Color.parseColor("#D2E4EC"));
+                canvas.drawText("Terverifikasi 4 Sensor Kontekstual, Cuaca Real-Time & Analisis Gemini AI", 36, 60, paint);
 
-                int y = 112;
+                int y = 108;
 
-                // Foto Laporan (jika tersedia)
-                Bitmap photo = ImageUtils.decodeSampledBitmap(report.getPhotoPath(), 1200, 1200);
+                // Foto Laporan (sudah memiliki watermark forensik permanen)
+                Bitmap photo = ImageUtils.decodeSampledBitmap(report.getPhotoPath(), 520, 260);
                 if (photo != null) {
-                    // Kotak foto 523x260; foto diskalakan proporsional (fit-center) agar tidak melar/ter-stretch.
-                    final float boxW = 523f;
-                    final float boxH = 230f;
-                    paint.setColor(Color.parseColor("#EFF2F5"));
-                    canvas.drawRoundRect(new RectF(36, y, 36 + boxW, y + boxH), 10, 10, paint);
-
-                    float scale = Math.min(boxW / photo.getWidth(), boxH / photo.getHeight());
-                    float drawW = photo.getWidth() * scale;
-                    float drawH = photo.getHeight() * scale;
-                    float left = 36 + (boxW - drawW) / 2f;
-                    float top = y + (boxH - drawH) / 2f;
-                    RectF dest = new RectF(left, top, left + drawW, top + drawH);
+                    RectF dest = new RectF(36, y, 559, y + 195);
                     Rect src = new Rect(0, 0, photo.getWidth(), photo.getHeight());
-                    Paint photoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                    photoPaint.setFilterBitmap(true);
-                    canvas.drawBitmap(photo, src, dest, photoPaint);
+                    canvas.drawBitmap(photo, src, dest, null);
                     photo.recycle();
-                    y += (int) boxH + 20;
+                    y += 212;
                 }
 
-                // Judul & Badge Info
-                paint.setColor(Color.parseColor("#1E293B"));
-                paint.setTextSize(17f);
+                // Judul & Info
+                paint.setColor(Color.parseColor("#1A232E"));
+                paint.setTextSize(16.5f);
                 paint.setFakeBoldText(true);
                 for (String line : wrapText(report.getTitle(), paint, 523)) {
                     canvas.drawText(line, 36, y, paint);
-                    y += 22;
+                    y += 20;
                 }
 
-                paint.setColor(Color.parseColor("#64748B"));
-                paint.setTextSize(11f);
+                paint.setColor(Color.parseColor("#5F6B7A"));
+                paint.setTextSize(10.5f);
                 paint.setFakeBoldText(false);
                 canvas.drawText(
                         "Kategori: " + report.getCategory() + "  |  Urgensi: " + report.getUrgency()
                                 + "  |  Status: " + report.getStatus(),
                         36, y, paint
                 );
-                y += 18;
+                y += 16;
                 canvas.drawText(
                         "Pelapor: " + report.getReporterName() + " (" + report.getReporterNrp()
                                 + ")  |  Waktu: " + report.getCreatedAt(),
                         36, y, paint
                 );
-                y += 26;
+                y += 22;
 
-                // Divider
-                paint.setColor(Color.parseColor("#DCE2E8"));
+                paint.setColor(Color.parseColor("#E2DDD4"));
                 canvas.drawLine(36, y, 559, y, paint);
-                y += 20;
-
-                // Deskripsi
-                paint.setColor(Color.parseColor("#2B4C7E"));
-                paint.setTextSize(12f);
-                paint.setFakeBoldText(true);
-                canvas.drawText("DESKRIPSI LAPORAN", 36, y, paint);
                 y += 18;
 
-                paint.setColor(Color.parseColor("#1E293B"));
+                // Deskripsi
+                paint.setColor(Color.parseColor("#1D3557"));
                 paint.setTextSize(11.5f);
+                paint.setFakeBoldText(true);
+                canvas.drawText("DESKRIPSI LAPORAN", 36, y, paint);
+                y += 16;
+
+                paint.setColor(Color.parseColor("#1A232E"));
+                paint.setTextSize(11f);
                 paint.setFakeBoldText(false);
                 String descText = (report.getDescription() != null && !report.getDescription().isEmpty())
                         ? report.getDescription() : "-";
                 for (String line : wrapText(descText, paint, 523)) {
-                    if (y > 780) break;
+                    if (y > 760) break;
                     canvas.drawText(line, 36, y, paint);
-                    y += 16;
+                    y += 15;
                 }
-                y += 14;
+                y += 12;
 
-                // Kotak Bukti 4 Sensor
+                // Kotak Bukti 4 Sensor + Cuaca
                 int boxTop = y;
-                paint.setColor(Color.parseColor("#EFF2F5"));
-                canvas.drawRoundRect(new RectF(36, boxTop, 559, boxTop + 128), 10, 10, paint);
+                paint.setColor(Color.parseColor("#F8F6F1"));
+                canvas.drawRoundRect(new RectF(36, boxTop, 559, boxTop + 144), 10, 10, paint);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setColor(Color.parseColor("#DCE2E8"));
+                paint.setColor(Color.parseColor("#E2DDD4"));
                 paint.setStrokeWidth(1f);
-                canvas.drawRoundRect(new RectF(36, boxTop, 559, boxTop + 128), 10, 10, paint);
+                canvas.drawRoundRect(new RectF(36, boxTop, 559, boxTop + 144), 10, 10, paint);
                 paint.setStyle(Paint.Style.FILL);
 
-                y = boxTop + 22;
-                paint.setColor(Color.parseColor("#2B4C7E"));
-                paint.setTextSize(12f);
+                y = boxTop + 20;
+                paint.setColor(Color.parseColor("#1D3557"));
+                paint.setTextSize(11.5f);
                 paint.setFakeBoldText(true);
-                canvas.drawText("BUKTI KONTEKSTUAL SENSOR", 50, y, paint);
-                y += 20;
+                canvas.drawText("BUKTI KONTEKSTUAL 4 SENSOR & CUACA", 50, y, paint);
+                y += 19;
 
-                paint.setColor(Color.parseColor("#1E293B"));
-                paint.setTextSize(11f);
+                paint.setColor(Color.parseColor("#1A232E"));
+                paint.setTextSize(10.5f);
                 paint.setFakeBoldText(false);
 
-                String gpsLine = String.format(Locale.US,
+                canvas.drawText(String.format(Locale.US,
                         "• GPS: %.6f, %.6f (Akurasi ±%.1fm) — %s",
                         report.getLatitude(), report.getLongitude(), report.getGpsAccuracy(),
-                        report.isMockLocation() ? "TERINDIKASI MOCK GPS" : "Lokasi Asli");
-                canvas.drawText(gpsLine, 50, y, paint);
-                y += 18;
+                        report.isMockLocation() ? "TERINDIKASI MOCK GPS" : "Lokasi Asli"), 50, y, paint);
+                y += 17;
 
-                String lightLine = String.format(Locale.US,
+                canvas.drawText(String.format(Locale.US,
+                        "• Arah Bidik (Kompas): %.1f° (%s)",
+                        report.getAzimuth(), SensorSnapshotHelper.getCompassDirection(report.getAzimuth())), 50, y, paint);
+                y += 17;
+
+                canvas.drawText(String.format(Locale.US,
+                        "• Kemiringan Kamera: Pitch %.1f° (%s) | Roll %.1f° | %s",
+                        report.getPitch(), SensorSnapshotHelper.classifyTilt(report.getPitch()),
+                        report.getRoll(), report.isStable() ? "Stabil" : "Goyang"), 50, y, paint);
+                y += 17;
+
+                canvas.drawText(String.format(Locale.US,
                         "• Pencahayaan: %.1f Lux (%s)",
-                        report.getLightLux(), report.getLightCondition());
-                canvas.drawText(lightLine, 50, y, paint);
-                y += 18;
+                        report.getLightLux(), report.getLightCondition()), 50, y, paint);
+                y += 17;
+
+                String weatherStr = (report.getWeatherInfo() != null && !report.getWeatherInfo().isEmpty())
+                        ? report.getWeatherInfo() : "Tidak tercatat";
+                canvas.drawText("• Cuaca Lokasi (Open-Meteo): " + weatherStr, 50, y, paint);
+                y += 17;
 
                 String addrText = "Alamat: " + (report.getAddress() != null ? report.getAddress() : "-");
                 List<String> addrLines = wrapText(addrText, paint, 495);
@@ -231,48 +239,47 @@ public class ExportHelper {
                     canvas.drawText("• " + addrLines.get(0), 50, y, paint);
                 }
 
-                y = boxTop + 148;
+                y = boxTop + 162;
 
-                // Catatan AI & Tindak Lanjut
-                if (report.getAiConsistencyNote() != null && !report.getAiConsistencyNote().trim().isEmpty() && y < 740) {
-                    paint.setColor(Color.parseColor("#2B4C7E"));
-                    paint.setTextSize(11.5f);
+                if (report.getAiConsistencyNote() != null && !report.getAiConsistencyNote().trim().isEmpty() && y < 745) {
+                    paint.setColor(Color.parseColor("#256D7B"));
+                    paint.setTextSize(11f);
                     paint.setFakeBoldText(true);
                     canvas.drawText("VALIDASI KONSISTENSI AI", 36, y, paint);
-                    y += 16;
+                    y += 15;
 
-                    paint.setColor(Color.parseColor("#1E293B"));
-                    paint.setTextSize(10.5f);
+                    paint.setColor(Color.parseColor("#1A232E"));
+                    paint.setTextSize(10f);
                     paint.setFakeBoldText(false);
                     for (String line : wrapText(report.getAiConsistencyNote(), paint, 523)) {
-                        if (y > 780) break;
+                        if (y > 785) break;
                         canvas.drawText(line, 36, y, paint);
-                        y += 15;
+                        y += 14;
                     }
-                    y += 10;
+                    y += 8;
                 }
 
-                if (report.getFollowUpNote() != null && !report.getFollowUpNote().trim().isEmpty() && y < 775) {
-                    paint.setColor(Color.parseColor("#4F7D67"));
-                    paint.setTextSize(11.5f);
+                if (report.getFollowUpNote() != null && !report.getFollowUpNote().trim().isEmpty() && y < 780) {
+                    paint.setColor(Color.parseColor("#2E6F5E"));
+                    paint.setTextSize(11f);
                     paint.setFakeBoldText(true);
                     canvas.drawText("CATATAN TINDAK LANJUT PENGELOLA", 36, y, paint);
-                    y += 16;
+                    y += 15;
 
-                    paint.setColor(Color.parseColor("#1E293B"));
-                    paint.setTextSize(10.5f);
+                    paint.setColor(Color.parseColor("#1A232E"));
+                    paint.setTextSize(10f);
                     paint.setFakeBoldText(false);
                     for (String line : wrapText(report.getFollowUpNote(), paint, 523)) {
-                        if (y > 805) break;
+                        if (y > 808) break;
                         canvas.drawText(line, 36, y, paint);
-                        y += 15;
+                        y += 14;
                     }
                 }
 
-                // Footer
-                paint.setColor(Color.parseColor("#64748B"));
+                paint.setColor(Color.parseColor("#5F6B7A"));
                 paint.setTextSize(9f);
-                canvas.drawText("Dokumen ini digenerate otomatis oleh Aplikasi LaporLens ITS • ID Laporan #" + report.getId(), 36, 822, paint);
+                canvas.drawText("Dokumen resmi LaporLens ITS • ID Laporan #" + report.getId()
+                        + (report.isSynced() ? " • Tersinkron Cloud" : ""), 36, 824, paint);
 
                 document.finishPage(page);
 

@@ -9,9 +9,16 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+
+import com.its.laporlens.utils.SessionManager;
+
+import java.util.concurrent.Executor;
 
 public class GpsHelper {
 
@@ -22,9 +29,14 @@ public class GpsHelper {
 
     private final Context appContext;
     private final LocationManager locationManager;
+    private final SessionManager session;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Executor mainExecutor = mainHandler::post;
+
     private Location lastLocation;
     private boolean isMock = false;
     private boolean isRunning = false;
+    private CancellationSignal currentLocSignal;
     private LocationUpdateListener listener;
 
     private final LocationListener locationListener = new LocationListener() {
@@ -54,6 +66,7 @@ public class GpsHelper {
     public GpsHelper(Context context) {
         this.appContext = context.getApplicationContext();
         this.locationManager = (LocationManager) appContext.getSystemService(Context.LOCATION_SERVICE);
+        this.session = new SessionManager(appContext);
     }
 
     public void setListener(LocationUpdateListener listener) {
@@ -81,7 +94,7 @@ public class GpsHelper {
         if (isRunning) return;
 
         try {
-            // 1. Segera cek getLastKnownLocation dari GPS & Network agar cepat saat demo di dalam kelas
+            // 1. Segera ambil getLastKnownLocation terbaik agar koordinat langsung muncul
             Location bestLast = getBestLastKnownLocation();
             if (bestLast != null) {
                 updateLocation(bestLast);
@@ -92,14 +105,17 @@ public class GpsHelper {
             boolean networkEnabled = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
 
             if (networkEnabled) {
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2000L, 1f, locationListener);
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1500L, 1f, locationListener);
             }
             if (gpsEnabled) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2000L, 1f, locationListener);
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1500L, 1f, locationListener);
             }
 
+            // 3. Minta single fix cepat (Android 11+ getCurrentLocation) agar lokasi asli cepat terkunci di dalam ruangan
+            requestImmediateFix();
+
             if (!gpsEnabled && !networkEnabled && listener != null) {
-                listener.onProviderStatusChanged("GPS & Lokasi Jaringan mati");
+                listener.onProviderStatusChanged("Aktifkan GPS / Layanan Lokasi HP Anda");
             }
             isRunning = true;
         } catch (SecurityException se) {
@@ -110,20 +126,53 @@ public class GpsHelper {
     }
 
     @SuppressLint("MissingPermission")
+    public void requestImmediateFix() {
+        if (locationManager == null || !hasLocationPermission()) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                if (currentLocSignal != null) {
+                    currentLocSignal.cancel();
+                }
+                currentLocSignal = new CancellationSignal();
+
+                if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                    locationManager.getCurrentLocation(
+                            LocationManager.NETWORK_PROVIDER,
+                            currentLocSignal,
+                            mainExecutor,
+                            location -> {
+                                if (location != null) updateLocation(location);
+                            }
+                    );
+                }
+                if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    locationManager.getCurrentLocation(
+                            LocationManager.GPS_PROVIDER,
+                            currentLocSignal,
+                            mainExecutor,
+                            location -> {
+                                if (location != null) updateLocation(location);
+                            }
+                    );
+                }
+            } catch (Exception ignored) {}
+        } else {
+            Location bestLast = getBestLastKnownLocation();
+            if (bestLast != null) updateLocation(bestLast);
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     private Location getBestLastKnownLocation() {
         if (locationManager == null || !hasLocationPermission()) return null;
         Location gpsLoc = null;
         Location netLoc = null;
         Location passiveLoc = null;
         try {
-            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                gpsLoc = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-            }
+            gpsLoc = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
         } catch (Exception ignored) {}
         try {
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                netLoc = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-            }
+            netLoc = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
         } catch (Exception ignored) {}
         try {
             passiveLoc = locationManager.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER);
@@ -144,14 +193,14 @@ public class GpsHelper {
 
     private void updateLocation(Location location) {
         if (location == null) return;
-        // Prefer more accurate fix unless existing fix is stale (>15s)
         if (lastLocation != null) {
             long timeDelta = location.getTime() - lastLocation.getTime();
-            boolean isMuchWorse = location.getAccuracy() > lastLocation.getAccuracy() + 30f && timeDelta < 15_000;
+            boolean isMuchWorse = location.getAccuracy() > lastLocation.getAccuracy() + 35f && timeDelta < 15_000;
             if (isMuchWorse) return;
         }
         lastLocation = location;
         isMock = checkIsMock(location);
+        session.saveLastCoordinates(location.getLatitude(), location.getLongitude());
         if (listener != null) {
             listener.onLocationUpdated(location, isMock);
         }
@@ -168,6 +217,12 @@ public class GpsHelper {
     }
 
     public void stop() {
+        if (currentLocSignal != null) {
+            try {
+                currentLocSignal.cancel();
+            } catch (Exception ignored) {}
+            currentLocSignal = null;
+        }
         if (locationManager != null && isRunning) {
             try {
                 locationManager.removeUpdates(locationListener);

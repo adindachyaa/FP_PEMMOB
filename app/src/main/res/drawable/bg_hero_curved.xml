@@ -4,10 +4,10 @@
     <gradient
         android:angle="135"
         android:startColor="@color/header_start"
-        android:centerColor="@color/header_mid"
+        android:centerColor="@color/header_center"
         android:endColor="@color/header_end"
         android:type="linear" />
     <corners
-        android:bottomLeftRadius="36dp"
-        android:bottomRightRadius="36dp" />
+        android:bottomLeftRadius="32dp"
+        android:bottomRightRadius="32dp" />
 </shape>

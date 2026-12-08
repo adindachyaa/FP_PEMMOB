@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- Top Hero Header (~34% layar) -->
+        <!-- Rich 3-Stop Hero Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -20,9 +20,9 @@
             android:gravity="center_horizontal"
             android:orientation="vertical"
             android:paddingStart="24dp"
-            android:paddingTop="36dp"
+            android:paddingTop="34dp"
             android:paddingEnd="24dp"
-            android:paddingBottom="64dp">
+            android:paddingBottom="62dp">
 
             <ImageView
                 android:id="@+id/imgLogo"
@@ -47,7 +47,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="center"
-                android:text="Bukti Laporan Fasilitas Berbasis Sensor"
+                android:text="Bukti Laporan Fasilitas Berbasis Sensor &amp; AI"
                 android:textColor="@color/textOnPrimaryMuted"
                 android:textSize="13sp" />
 
@@ -61,7 +61,7 @@
                 android:paddingEnd="14dp"
                 android:paddingBottom="5dp"
                 android:text="Institut Teknologi Sepuluh Nopember"
-                android:textColor="@color/textOnPrimary"
+                android:textColor="#FBD38D"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -75,8 +75,8 @@
             android:layout_marginTop="-44dp"
             android:layout_marginEnd="20dp"
             app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="6dp"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="5dp"
             app:strokeColor="@color/border"
             app:strokeWidth="1dp">
 
@@ -113,9 +113,9 @@
                     app:boxCornerRadiusBottomStart="12dp"
                     app:boxCornerRadiusTopEnd="12dp"
                     app:boxCornerRadiusTopStart="12dp"
-                    app:boxStrokeColor="@color/primary"
+                    app:boxStrokeColor="@color/teal"
                     app:startIconDrawable="@drawable/ic_profile"
-                    app:startIconTint="@color/textSecondary">
+                    app:startIconTint="@color/teal">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/editNrp"
@@ -137,7 +137,7 @@
                     app:boxCornerRadiusBottomStart="12dp"
                     app:boxCornerRadiusTopEnd="12dp"
                     app:boxCornerRadiusTopStart="12dp"
-                    app:boxStrokeColor="@color/primary"
+                    app:boxStrokeColor="@color/teal"
                     app:passwordToggleEnabled="true"
                     app:passwordToggleTint="@color/textSecondary">
 
@@ -151,22 +151,21 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnLogin"
-                    android:stateListAnimator="@animator/button_hover_scale"
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
                     android:layout_marginTop="20dp"
-                    android:text="Masuk"
+                    android:text="Masuk Sekarang"
                     android:textAllCaps="false"
                     android:textSize="15sp"
                     android:textStyle="bold"
-                    app:backgroundTint="@color/primary"
+                    app:backgroundTint="@color/accent"
                     app:cornerRadius="12dp" />
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="18dp"
-                    android:layout_marginBottom="14dp"
+                    android:layout_marginBottom="12dp"
                     android:background="@color/border" />
 
                 <TextView
@@ -177,26 +176,25 @@
                     android:gravity="center"
                     android:padding="8dp"
                     android:text="Belum punya akun? Daftar Akun Mahasiswa"
-                    android:textColor="@color/primary"
+                    android:textColor="@color/teal"
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Spacer proportional -->
         <Space
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
 
-        <!-- Bottom Info Strip: 4 Sensor Aktif -->
+        <!-- Bottom Feature Strip -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="20dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="18dp"
             android:layout_marginEnd="20dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="18dp"
             app:cardBackgroundColor="@color/surface"
             app:cardCornerRadius="14dp"
             app:cardElevation="0dp"
@@ -207,7 +205,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="13dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -226,44 +224,58 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
-                        android:text="4 Sensor Aktif Terintegrasi + Analisis AI"
+                        android:text="4 Sensor • Cuaca Live • Rute Peta • Gemini AI"
                         android:textColor="@color/textPrimary"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="9dp"
                     android:orientation="horizontal">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_pill_soft"
                         android:gravity="center"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
                         android:text="GPS"
-                        android:textColor="@color/primary"
-                        android:textSize="11sp"
+                        android:textColor="@color/accent"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_pill_soft"
                         android:gravity="center"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp"
-                        android:text="Mic"
-                        android:textColor="@color/primary"
-                        android:textSize="11sp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:text="Kompas"
+                        android:textColor="@color/teal"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1.15"
+                        android:background="@drawable/bg_pill_soft"
+                        android:gravity="center"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:text="Kemiringan"
+                        android:textColor="@color/success"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -272,11 +284,11 @@
                         android:layout_weight="1"
                         android:background="@drawable/bg_pill_soft"
                         android:gravity="center"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
                         android:text="Cahaya"
-                        android:textColor="@color/primary"
-                        android:textSize="11sp"
+                        android:textColor="@color/warning"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>

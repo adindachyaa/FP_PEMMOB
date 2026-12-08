@@ -1,38 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Soft Campus Base Palette (Dark Mode) -->
-    <color name="background">#15191E</color>
-    <color name="surface">#1F252D</color>
-    <color name="surface_alt">#262E38</color>
-    <color name="border">#2E3640</color>
+    <!-- Warm Editorial Campus Palette (Dark Mode) -->
+    <color name="background">#12161B</color>
+    <color name="surface">#1B2129</color>
+    <color name="surface_alt">#232B35</color>
+    <color name="border">#2D3642</color>
 
-    <!-- Primary Brand (Soft Slate Navy Night) -->
-    <color name="primary">#7FA4D4</color>
-    <color name="primaryVariant">#2B4C7E</color>
-    <color name="primary_light">#4A72A8</color>
-    <color name="primary_soft">#1E2B3D</color>
-    <color name="header_start">#14233C</color>
-    <color name="header_mid">#1F375C</color>
-    <color name="header_end">#2D4E82</color>
-    <color name="ripple_soft">#2E7FA4D4</color>
+    <!-- Primary Brand (Luminous Marine-Teal Night) -->
+    <color name="primary">#7EB6D4</color>
+    <color name="primaryVariant">#1D3557</color>
+    <color name="primary_light">#3B768C</color>
+    <color name="primary_soft">#1C2D3B</color>
+    <color name="header_start">#122238</color>
+    <color name="header_center">#19354B</color>
+    <color name="header_end">#214D5A</color>
+
+    <!-- Warm Interactive Accent (Soft Coral Night) -->
+    <color name="accent">#E57A54</color>
+    <color name="accent_soft">#36211B</color>
+
+    <!-- Secondary Teal Info -->
+    <color name="teal">#5AB0C2</color>
+    <color name="teal_soft">#182F36</color>
 
     <!-- Text Colors -->
-    <color name="textPrimary">#EDF2F7</color>
-    <color name="textSecondary">#94A3B8</color>
+    <color name="textPrimary">#F0F3F7</color>
+    <color name="textSecondary">#98A5B5</color>
     <color name="textOnPrimary">#FFFFFF</color>
-    <color name="textOnPrimaryMuted">#CBD9EC</color>
+    <color name="textOnPrimaryMuted">#C4DCE6</color>
 
     <!-- Semantic Status Colors -->
-    <color name="success">#6BA387</color>
-    <color name="success_bg">#1A2E24</color>
-    <color name="warning">#E0A346</color>
-    <color name="warning_bg">#352916</color>
-    <color name="danger">#DF736D</color>
-    <color name="danger_bg">#381E1D</color>
+    <color name="success">#54A88F</color>
+    <color name="success_bg">#172F29</color>
+    <color name="warning">#E5A94C</color>
+    <color name="warning_bg">#332714</color>
+    <color name="danger">#E3736C</color>
+    <color name="danger_bg">#381D1B</color>
 
-    <!-- Overlays -->
-    <color name="overlay_dark">#CC0E1217</color>
-    <color name="chip_unselected_bg">#1F252D</color>
-    <color name="chip_selected_bg">#7FA4D4</color>
-    <color name="chip_selected_text">#15191E</color>
+    <!-- Overlays & Chips -->
+    <color name="overlay_dark">#D40C1015</color>
+    <color name="chip_unselected_bg">#1B2129</color>
+    <color name="chip_selected_bg">#E57A54</color>
+    <color name="chip_selected_text">#12161B</color>
 </resources>
