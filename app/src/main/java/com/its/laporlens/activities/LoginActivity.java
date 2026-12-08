@@ -72,8 +72,10 @@ public class LoginActivity extends AppCompatActivity {
         String hash = hashPassword(pwd);
         if (db.checkLogin(nrp, hash)) {
             String[] details = db.getUserDetails(nrp);
-            session.createLoginSession(nrp, details[0], details[1]);
-            Toast.makeText(this, "Selamat datang, " + details[0], Toast.LENGTH_SHORT).show();
+            String role = db.getUserRole(nrp);
+            session.createLoginSession(nrp, details[0], details[1], role);
+            String roleLabel = "admin".equalsIgnoreCase(role) ? " (Admin)" : "";
+            Toast.makeText(this, "Selamat datang, " + details[0] + roleLabel, Toast.LENGTH_SHORT).show();
             startActivity(new Intent(this, MainActivity.class));
             finish();
         } else {

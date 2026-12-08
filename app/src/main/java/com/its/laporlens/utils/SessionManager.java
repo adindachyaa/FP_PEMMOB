@@ -9,6 +9,7 @@ public class SessionManager {
     private static final String KEY_NRP = "nrp";
     private static final String KEY_NAMA = "nama";
     private static final String KEY_DEPARTEMEN = "departemen";
+    private static final String KEY_ROLE = "role";
     private static final String KEY_LAST_CATEGORY_FILTER = "last_category_filter";
     private static final String KEY_AUTO_DARK_MODE = "auto_dark_mode";
 
@@ -21,10 +22,15 @@ public class SessionManager {
     }
 
     public void createLoginSession(String nrp, String nama, String departemen) {
+        createLoginSession(nrp, nama, departemen, "mahasiswa");
+    }
+
+    public void createLoginSession(String nrp, String nama, String departemen, String role) {
         editor.putBoolean(KEY_IS_LOGGED_IN, true);
         editor.putString(KEY_NRP, nrp != null ? nrp : "");
         editor.putString(KEY_NAMA, nama != null ? nama : "Mahasiswa ITS");
         editor.putString(KEY_DEPARTEMEN, departemen != null ? departemen : "ITS Surabaya");
+        editor.putString(KEY_ROLE, role != null && !role.trim().isEmpty() ? role.trim() : "mahasiswa");
         editor.apply();
     }
 
@@ -49,6 +55,14 @@ public class SessionManager {
 
     public String getDepartemen() {
         return pref.getString(KEY_DEPARTEMEN, "ITS Surabaya");
+    }
+
+    public String getRole() {
+        return pref.getString(KEY_ROLE, "mahasiswa");
+    }
+
+    public boolean isAdmin() {
+        return "admin".equalsIgnoreCase(getRole());
     }
 
     public void setLastCategoryFilter(String category) {

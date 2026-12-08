@@ -1,11 +1,7 @@
 package com.its.laporlens.activities;
 
-import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
-import android.location.Location;
-import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -19,8 +15,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.SwitchCompat;
@@ -35,7 +29,6 @@ import com.its.laporlens.sensors.AutoDarkModeHelper;
 import com.its.laporlens.utils.ExportHelper;
 import com.its.laporlens.utils.SessionManager;
 import com.its.laporlens.utils.UiAnimHelper;
-import com.its.laporlens.utils.VoiceAssistantDialog;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,24 +63,6 @@ public class MainActivity extends AppCompatActivity {
     private String selectedCategory = "Semua";
     private String searchQuery = "";
 
-    private VoiceAssistantDialog voiceDialog;
-
-    private final ActivityResultLauncher<String> micPermissionLauncher = registerForActivityResult(
-            new ActivityResultContracts.RequestPermission(),
-            granted -> {
-                if (granted) {
-                    if (voiceDialog != null) voiceDialog.startListening();
-                } else {
-                    Toast.makeText(this, "Izin mikrofon diperlukan untuk asisten suara (atau ketik pertanyaan)", Toast.LENGTH_LONG).show();
-                }
-            }
-    );
-
-    private final ActivityResultLauncher<String[]> locationPermissionLauncher = registerForActivityResult(
-            new ActivityResultContracts.RequestMultiplePermissions(),
-            results -> { /* lokasi dipakai saat pertanyaan "di sekitarku" */ }
-    );
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -112,7 +87,9 @@ public class MainActivity extends AppCompatActivity {
         String firstName = (fullName != null && !fullName.trim().isEmpty())
                 ? fullName.trim().split("\\s+")[0] : "Mahasiswa";
         txtGreeting.setText("Halo, " + firstName);
-        txtUserSub.setText(session.getNrp() + " • " + session.getDepartemen());
+        txtUserSub.setText(session.isAdmin()
+                ? "ADMIN • " + session.getDepartemen()
+                : session.getNrp() + " • " + session.getDepartemen());
 
         // Stat Counters
         txtTotal = findViewById(R.id.txtTotal);
@@ -154,6 +131,13 @@ public class MainActivity extends AppCompatActivity {
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < filteredReports.size()) {
                 Report target = filteredReports.get(position);
+                boolean canDelete = session.isAdmin()
+                        || (target.getReporterNrp() != null && target.getReporterNrp().equals(session.getNrp()));
+                if (!canDelete) {
+                    Toast.makeText(MainActivity.this,
+                            "Hanya pelapor atau Admin yang dapat menghapus laporan ini", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("Hapus Laporan?")
                         .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari database lokal.")
@@ -186,27 +170,6 @@ public class MainActivity extends AppCompatActivity {
                 findViewById(R.id.layoutSearch),
                 findViewById(R.id.scrollCategories)
         );
-    }
-
-    private boolean hasLocationPermission() {
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    /** Lokasi terakhir terbaik dari semua provider (untuk pertanyaan "di sekitarku"). */
-    private Location getBestLastKnownLocation() {
-        if (!hasLocationPermission()) return null;
-        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-        if (lm == null) return null;
-        Location best = null;
-        try {
-            for (String provider : lm.getProviders(true)) {
-                Location l = lm.getLastKnownLocation(provider);
-                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
-            }
-        } catch (SecurityException ignored) {
-        }
-        return best;
     }
 
     @Override
@@ -364,7 +327,9 @@ public class MainActivity extends AppCompatActivity {
         SwitchCompat switchAutoDark = view.findViewById(R.id.switchAutoDark);
 
         txtName.setText(session.getNama());
-        txtNrp.setText("NRP: " + session.getNrp());
+        txtNrp.setText(session.isAdmin()
+                ? "ID Admin: " + session.getNrp() + " • Role: Admin Pengelola"
+                : "NRP: " + session.getNrp() + " • Role: Mahasiswa");
         txtDept.setText(session.getDepartemen());
 
         if (!autoDarkHelper.isSupported()) {

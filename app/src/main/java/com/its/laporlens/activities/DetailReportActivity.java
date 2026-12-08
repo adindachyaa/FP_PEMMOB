@@ -27,6 +27,7 @@ import com.its.laporlens.models.StatusHistory;
 import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.ExportHelper;
 import com.its.laporlens.utils.ImageUtils;
+import com.its.laporlens.utils.SessionManager;
 
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +43,7 @@ public class DetailReportActivity extends AppCompatActivity {
     private LinearLayout layoutStatusHistory;
 
     private DbHelper db;
+    private SessionManager session;
     private Report report;
     private int reportId = -1;
 
@@ -63,11 +65,18 @@ public class DetailReportActivity extends AppCompatActivity {
         }
 
         db = new DbHelper(this);
+        session = new SessionManager(this);
         bindViews();
         loadReportData();
 
         findViewById(R.id.btnBackDetail).setOnClickListener(v -> finish());
-        findViewById(R.id.btnUpdateStatus).setOnClickListener(v -> showUpdateStatusDialog());
+        View btnUpdateStatus = findViewById(R.id.btnUpdateStatus);
+        if (session.isAdmin()) {
+            btnUpdateStatus.setVisibility(View.VISIBLE);
+            btnUpdateStatus.setOnClickListener(v -> showUpdateStatusDialog());
+        } else {
+            btnUpdateStatus.setVisibility(View.GONE);
+        }
 
         findViewById(R.id.btnMapCone).setOnClickListener(v -> {
             if (report == null) return;
@@ -265,7 +274,7 @@ public class DetailReportActivity extends AppCompatActivity {
     }
 
     private void showUpdateStatusDialog() {
-        if (report == null) return;
+        if (report == null || !session.isAdmin()) return;
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_update_status, null);
         AlertDialog dialog = new AlertDialog.Builder(this).setView(view).create();
 

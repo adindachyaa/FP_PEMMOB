@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import com.its.laporlens.activities.LoginActivity;
 import com.its.laporlens.models.Report;
 import com.its.laporlens.models.StatusHistory;
 
@@ -18,7 +19,11 @@ import java.util.Locale;
 public class DbHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "laporlens.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
+
+    public static final String ROLE_ADMIN = "admin";
+    public static final String ROLE_MAHASISWA = "mahasiswa";
+    public static final String DEFAULT_ADMIN_NRP = "0000000001";
 
     private static final String HISTORY_CREATE_SQL = "CREATE TABLE status_history (" +
             "id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -68,7 +73,8 @@ public class DbHelper extends SQLiteOpenHelper {
                 "nrp TEXT UNIQUE NOT NULL," +
                 "nama TEXT NOT NULL," +
                 "departemen TEXT NOT NULL," +
-                "password_hash TEXT NOT NULL" +
+                "password_hash TEXT NOT NULL," +
+                "role TEXT NOT NULL DEFAULT 'mahasiswa'" +
                 ")";
 
         String createReportsTable = REPORTS_CREATE_SQL;
@@ -76,6 +82,7 @@ public class DbHelper extends SQLiteOpenHelper {
         db.execSQL(createUsersTable);
         db.execSQL(createReportsTable);
         db.execSQL(HISTORY_CREATE_SQL);
+        seedDefaultAdmin(db);
     }
 
     @Override
@@ -122,6 +129,43 @@ public class DbHelper extends SQLiteOpenHelper {
                 db.endTransaction();
             }
         }
+        if (oldVersion < 5) {
+            // v4 -> v5: tambah kolom role pada users + akun admin bawaan.
+            db.beginTransaction();
+            try {
+                db.execSQL("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'mahasiswa'");
+                seedDefaultAdmin(db);
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
+    }
+
+    private void seedDefaultAdmin(SQLiteDatabase db) {
+        ContentValues admin = new ContentValues();
+        admin.put("nrp", DEFAULT_ADMIN_NRP);
+        admin.put("nama", "Admin Pengelola ITS");
+        admin.put("departemen", "Sarana & Prasarana ITS");
+        admin.put("password_hash", LoginActivity.hashPassword("admin123"));
+        admin.put("role", ROLE_ADMIN);
+        db.insertWithOnConflict("users", null, admin, SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
+    public String getUserRole(String nrp) {
+        if (nrp == null || nrp.trim().isEmpty()) return ROLE_MAHASISWA;
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor cursor = null;
+        try {
+            cursor = db.rawQuery("SELECT role FROM users WHERE nrp=?", new String[]{nrp.trim()});
+            if (cursor != null && cursor.moveToFirst()) {
+                String role = cursor.getString(0);
+                if (role != null && !role.trim().isEmpty()) return role.trim();
+            }
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return ROLE_MAHASISWA;
     }
 
     public boolean isNrpExists(String nrp) {
