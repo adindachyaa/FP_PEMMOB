@@ -38,6 +38,7 @@ import org.osmdroid.config.Configuration;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.BoundingBox;
 import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.CustomZoomButtonsController;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polygon;
@@ -117,6 +118,10 @@ public class MapActivity extends AppCompatActivity {
 
         map.setTileSource(TileSourceFactory.MAPNIK);
         map.setMultiTouchControls(true);
+        map.getZoomController().setVisibility(CustomZoomButtonsController.Visibility.NEVER);
+
+        findViewById(R.id.btnZoomIn).setOnClickListener(v -> map.getController().zoomIn());
+        findViewById(R.id.btnZoomOut).setOnClickListener(v -> map.getController().zoomOut());
 
         // Titik awal: jika dikirim fokus laporan -> fokus ke laporan;
         // jika tidak -> pakai lokasi terakhir pengguna (atau Kampus ITS jika belum pernah dapat GPS)
@@ -307,15 +312,30 @@ public class MapActivity extends AppCompatActivity {
     private void drawWalkingRouteToReport(Report target) {
         double startLat;
         double startLng;
+        final boolean usingFallbackStart;
         if (currentLocation != null) {
             startLat = currentLocation.getLatitude();
             startLng = currentLocation.getLongitude();
+            usingFallbackStart = false;
         } else if (session.getLastLat() != 0.0 || session.getLastLng() != 0.0) {
             startLat = session.getLastLat();
             startLng = session.getLastLng();
+            usingFallbackStart = false;
         } else {
-            Toast.makeText(this, "Menunggu sinyal GPS Anda untuk menghitung rute...", Toast.LENGTH_SHORT).show();
+            startLat = GeoMathHelper.ITS_DEFAULT_LAT;
+            startLng = GeoMathHelper.ITS_DEFAULT_LNG;
+            usingFallbackStart = true;
             gpsHelper.requestImmediateFix();
+        }
+
+        float[] checkDist = new float[1];
+        Location.distanceBetween(startLat, startLng, target.getLatitude(), target.getLongitude(), checkDist);
+        if (checkDist[0] < 5f) {
+            clearActiveRoute();
+            txtRouteInfo.setText("Anda sudah berada tepat di lokasi laporan ini (±" + Math.round(checkDist[0]) + " m)");
+            txtRouteInfo.setVisibility(View.VISIBLE);
+            applyBadge(txtRouteInfo, R.color.success, R.color.success_bg);
+            Toast.makeText(this, "Anda sudah berada di titik lokasi laporan ini!", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -333,14 +353,18 @@ public class MapActivity extends AppCompatActivity {
 
                         activeRouteLine = new Polyline(map);
                         activeRouteLine.setPoints(result.points);
-                        activeRouteLine.getOutlinePaint().setColor(Color.parseColor("#C85A32"));
-                        activeRouteLine.getOutlinePaint().setStrokeWidth(10f);
-                        map.getOverlays().add(activeRouteLine);
+                        activeRouteLine.getOutlinePaint().setColor(Color.parseColor("#0E7490"));
+                        activeRouteLine.getOutlinePaint().setStrokeWidth(12f);
+                        activeRouteLine.getOutlinePaint().setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                        activeRouteLine.getOutlinePaint().setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                        map.getOverlays().add(0, activeRouteLine);
                         map.invalidate();
 
                         String modeTag = result.fromOsrm ? "OSRM" : "Garis Lurus";
+                        String originTag = usingFallbackStart ? " dari Pusat ITS" : "";
                         String info = String.format(Locale.US,
-                                "Rute Jalan Kaki (%s): %s • Estimasi ~%.0f menit",
+                                "Rute Jalan Kaki%s (%s): %s • Estimasi ~%.0f menit",
+                                originTag,
                                 modeTag,
                                 GeoMathHelper.formatDistance((float) result.distanceMeters),
                                 result.durationMinutes);
@@ -348,10 +372,12 @@ public class MapActivity extends AppCompatActivity {
                         txtRouteInfo.setVisibility(View.VISIBLE);
                         applyBadge(txtRouteInfo, R.color.accent, R.color.accent_soft);
 
-                        try {
-                            BoundingBox box = BoundingBox.fromGeoPointsSafe(result.points);
-                            map.zoomToBoundingBox(box, true, 120);
-                        } catch (Exception ignored) {}
+                        map.post(() -> {
+                            try {
+                                BoundingBox box = BoundingBox.fromGeoPointsSafe(result.points);
+                                map.zoomToBoundingBox(box, true, 140);
+                            } catch (Exception ignored) {}
+                        });
                     }
 
                     @Override

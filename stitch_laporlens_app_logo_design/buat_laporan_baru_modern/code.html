@@ -1,0 +1,337 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Buat Laporan Baru — LaporLens</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0B2B30',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#115E66',
+        'on-primary-container': '#CCFBF1',
+        'primary-accent': '#0C7A7F',
+        'on-primary-accent': '#FFFFFF',
+        'secondary': '#335C63',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#D5F5F6',
+        'on-secondary-container': '#0B2B30',
+        'tertiary': '#0E7490',
+        'on-tertiary': '#FFFFFF',
+        'error': '#115E66',
+        'on-error': '#FFFFFF',
+        'error-container': '#E2F1F2',
+        'on-error-container': '#0B2B30',
+        'warning': '#0E7490',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#E0F7FA',
+        'on-warning-container': '#0B3B49',
+        'success': '#0D9488',
+        'on-success': '#1D1D1D',
+        'success-container': '#CCFBF1',
+        'on-success-container': '#0B3B35',
+        'surface': '#F7FCFC',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EDF7F7',
+        'surface-container': '#E3F0F0',
+        'surface-container-high': '#D8E9EA',
+        'on-surface': '#0F1E21',
+        'on-surface-variant': '#3D5559',
+        'outline': '#5E7A7E',
+        'outline-variant': '#CCE3E4',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Red+Hat+Text:wght@500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface flex flex-col pb-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Contextual Header (Matching Beranda LaporLens) -->
+    <header class="bg-gradient-to-br from-primary via-primary-container to-primary-accent text-on-primary px-page-margin py-gutter-lg shadow-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <a href="../beranda-laporlens/BerandaLaporLens.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Kembali ke beranda" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-gradient-to-br from-primary-accent/75 to-primary/85 text-on-primary border border-on-primary/25 hover:from-primary-accent hover:to-primary-container shrink-0 transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+          </a>
+
+          <div class="min-w-0">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-primary">
+              Buat Laporan Baru
+            </h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary-container">
+              4 Sensor + Cuaca Live + Auto Watermark
+            </p>
+          </div>
+        </div>
+
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-1 rounded-full bg-surface-container-lowest/15 border border-on-primary/25 text-on-primary shrink-0">
+          <span class="w-2 h-2 rounded-full bg-on-primary" aria-hidden="true"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">LIVE</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Section 1: Dashboard 4 Sensor Interaktif -->
+      <section aria-label="Dashboard 4 Sensor Interaktif" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">
+            Dashboard 4 Sensor Interaktif
+          </h2>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-success">
+              Sensor Aktif
+            </span>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-full bg-surface-container-lowest border border-outline-variant text-primary-container hover:bg-surface-container-low transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">GPS</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sensor 1: Lokasi GPS -->
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-sensor-gps" data-component-type="card" data-component-variant="elevated" class="p-gutter-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-sm flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-7 h-7 rounded-full bg-secondary-container text-primary-container inline-flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">location_on</span>
+              </span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">
+                Lokasi GPS
+              </span>
+            </div>
+            <span class="inline-flex items-center px-gutter-sm py-1 rounded-full bg-success-container text-on-success-container">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Asli</span>
+            </span>
+          </div>
+
+          <p data-design-text-token="title-md" class="font-mono text-title-md text-on-surface tabular-nums">
+            -7.28025, 112.79322
+          </p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">
+            Akurasi ±5.0 m
+          </p>
+        </article>
+
+        <!-- Sensor 2 & 3: Mic / Suara + Cahaya -->
+        <div class="grid grid-cols-2 gap-gutter-sm items-stretch">
+          <!-- Mic / Suara -->
+          <article data-component-id="card-sensor-mic" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-sm flex flex-col justify-between gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-xs">
+              <div class="flex items-center gap-gutter-xs min-w-0">
+                <span class="w-7 h-7 rounded-full bg-secondary-container text-primary-container inline-flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">mic</span>
+                </span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant truncate">
+                  Mic / Suara
+                </span>
+              </div>
+              <span class="inline-flex items-center px-gutter-sm py-1 rounded-full bg-tertiary text-on-tertiary shrink-0">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">AI</span>
+              </span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <p data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">
+                Tanya AI
+              </p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+                Cari / buat draf via suara
+              </p>
+            </div>
+
+            <div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
+              <div class="w-2/3 h-full rounded-full bg-gradient-to-r from-primary to-primary-accent"></div>
+            </div>
+          </article>
+
+          <!-- Cahaya -->
+          <article data-component-id="card-sensor-light" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-sm flex flex-col justify-between gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-xs">
+              <div class="flex items-center gap-gutter-xs min-w-0">
+                <span class="w-7 h-7 rounded-full bg-warning-container text-on-warning-container inline-flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">wb_sunny</span>
+                </span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant truncate">
+                  Cahaya
+                </span>
+              </div>
+              <span class="inline-flex items-center px-gutter-sm py-1 rounded-full bg-error-container text-on-error-container shrink-0">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Gelap</span>
+              </span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <p data-design-text-token="title-md" class="font-headline text-title-md text-on-surface tabular-nums">
+                0 Lux
+              </p>
+              <div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
+                <div class="w-1/12 h-full rounded-full bg-primary-container"></div>
+              </div>
+            </div>
+
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-primary-accent">
+              Peringatan: &lt; 30 Lux!
+            </p>
+          </article>
+        </div>
+
+        <!-- Sensor 4: Cuaca Live Bar -->
+        <div class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-DEFAULT bg-warning-container border border-warning/15 text-on-warning-container">
+          <span class="material-symbols-outlined text-[18px] text-warning shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">cloud</span>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-warning-container tabular-nums">
+            Cuaca Live: Cerah • 29.8°C • Kelembapan 78% • Angin 6 km/j
+          </p>
+        </div>
+      </section>
+
+      <!-- Section 2: Foto Bukti & Forensik Watermark -->
+      <section aria-label="Foto bukti laporan" class="p-gutter-md rounded-lg bg-surface-container-lowest border border-outline-variant shadow-sm flex flex-col gap-gutter-md">
+        <div class="p-gutter-xl rounded-md bg-surface-container-low border border-dashed border-outline-variant flex flex-col items-center justify-center text-center gap-gutter-sm min-h-[196px]">
+          <div class="w-12 h-12 rounded-full bg-secondary-container text-primary-container flex items-center justify-center">
+            <span class="material-symbols-outlined text-[26px]" aria-hidden="true">photo_camera</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs max-w-[280px]">
+            <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">
+              Belum Ada Foto Bukti
+            </h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+              Foto akan otomatis diberi Watermark Forensik (GPS, Lux, Cuaca, Timestamp)
+            </p>
+          </div>
+        </div>
+
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-gradient-to-r from-primary via-primary-container to-primary-accent text-on-primary shadow-md hover:opacity-95 transition-opacity duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Kunci 4 Sensor &amp; Ambil Foto</span>
+        </button>
+      </section>
+
+      <!-- Section 3: Detail Laporan Fasilitas -->
+      <section aria-label="Detail laporan fasilitas" class="p-gutter-lg rounded-lg bg-surface-container-lowest border border-outline-variant shadow-sm flex flex-col gap-gutter-md">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">
+          Detail Laporan Fasilitas
+        </h2>
+
+        <form class="flex flex-col gap-gutter-md" onsubmit="return false;">
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="report-title" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">
+              Judul Laporan
+            </label>
+            <input id="report-title" type="text" placeholder="Judul Laporan (contoh: Lampu Koridor Mati)" class="w-full px-gutter-md py-gutter-md rounded-DEFAULT bg-surface-container-low border border-outline-variant font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary-accent focus:bg-surface-container-lowest focus:ring-0">
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="report-category" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">
+                Kategori
+              </label>
+              <select id="report-category" class="w-full px-gutter-md py-gutter-md rounded-DEFAULT bg-surface-container-low border border-outline-variant font-body text-body-md text-on-surface focus:border-primary-accent focus:bg-surface-container-lowest focus:ring-0">
+                <option value="Listrik &amp; Lampu" selected>Listrik &amp; Lampu</option>
+                <option value="Jalan &amp; Lantai">Jalan &amp; Lantai</option>
+                <option value="Sanitasi">Sanitasi</option>
+                <option value="Furnitur">Furnitur</option>
+              </select>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="report-urgency" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">
+                Urgensi
+              </label>
+              <select id="report-urgency" class="w-full px-gutter-md py-gutter-md rounded-DEFAULT bg-surface-container-low border border-outline-variant font-body text-body-md text-on-surface focus:border-primary-accent focus:bg-surface-container-lowest focus:ring-0">
+                <option value="Sedang" selected>Sedang</option>
+                <option value="Darurat">Darurat</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-gradient-to-r from-primary via-primary-container to-primary-accent text-on-primary shadow-md hover:opacity-95 transition-opacity duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Kirim Laporan</span>
+          </button>
+        </form>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>
