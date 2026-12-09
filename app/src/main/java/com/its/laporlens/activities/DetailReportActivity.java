@@ -278,6 +278,22 @@ public class DetailReportActivity extends AppCompatActivity {
             if (db.updateReportStatus(reportId, newStatus, newNote, session.getNama())) {
                 Toast.makeText(DetailReportActivity.this, "Status laporan diperbarui: " + newStatus, Toast.LENGTH_SHORT).show();
                 loadReportData();
+                // Sinkronkan perubahan status Admin kembali ke Google Sheets (2 arah)
+                String sheetsUrl = session.getSheetsWebhookUrl();
+                if (report != null && sheetsUrl != null && !sheetsUrl.trim().isEmpty()
+                        && GoogleSheetsHelper.validateWebhookUrl(sheetsUrl) == null) {
+                    GoogleSheetsHelper.updateStatusInCloud(sheetsUrl, report, new GoogleSheetsHelper.SyncCallback() {
+                        @Override
+                        public void onSuccess(String message) {
+                            Toast.makeText(DetailReportActivity.this, "Status tersinkron ke Google Sheets ✓", Toast.LENGTH_SHORT).show();
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            Toast.makeText(DetailReportActivity.this, "Status tersimpan lokal (" + error + ")", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
             } else {
                 Toast.makeText(DetailReportActivity.this, "Gagal memperbarui status", Toast.LENGTH_SHORT).show();
             }

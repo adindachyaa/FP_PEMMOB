@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -39,7 +40,9 @@ import com.its.laporlens.utils.AiReportAnalyzer;
 import com.its.laporlens.utils.ExportHelper;
 import com.its.laporlens.utils.GeoMathHelper;
 import com.its.laporlens.utils.GoogleSheetsHelper;
+import com.its.laporlens.utils.NotificationHelper;
 import com.its.laporlens.utils.SessionManager;
+import com.its.laporlens.utils.VibrationHelper;
 import com.its.laporlens.utils.WeatherHelper;
 
 import java.util.ArrayList;
@@ -77,6 +80,9 @@ public class MainActivity extends AppCompatActivity {
     private String selectedStatusFilter = "Semua";
     private String searchQuery = "";
     private boolean hasFetchedLiveWeather = false;
+    private boolean isCloudSyncing = false;
+    private int lastWarnedNearbyReportId = -1;
+    private static final double NEARBY_RADIUS_METERS = 50.0;
 
     private final ActivityResultLauncher<String[]> locPermLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
@@ -221,9 +227,14 @@ public class MainActivity extends AppCompatActivity {
         gpsHelper.setListener(new GpsHelper.LocationUpdateListener() {
             @Override
             public void onLocationUpdated(Location location, boolean isMock) {
-                if (location != null && !hasFetchedLiveWeather) {
-                    hasFetchedLiveWeather = true;
-                    fetchWeatherForCoords(location.getLatitude(), location.getLongitude(), true);
+                if (location != null) {
+                    if (!hasFetchedLiveWeather) {
+                        hasFetchedLiveWeather = true;
+                        fetchWeatherForCoords(location.getLatitude(), location.getLongitude(), true);
+                    }
+                    if (!session.isAdmin()) {
+                        checkNearbyReportForStudent(location.getLatitude(), location.getLongitude());
+                    }
                 }
             }
 
@@ -235,12 +246,27 @@ public class MainActivity extends AppCompatActivity {
                 == PackageManager.PERMISSION_GRANTED;
         boolean coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
+        boolean needNotifPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED;
+
         if (!fine && !coarse) {
-            locPermLauncher.launch(new String[]{
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-            });
+            if (needNotifPerm) {
+                locPermLauncher.launch(new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.POST_NOTIFICATIONS
+                });
+            } else {
+                locPermLauncher.launch(new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                });
+            }
         } else {
+            if (needNotifPerm) {
+                locPermLauncher.launch(new String[]{Manifest.permission.POST_NOTIFICATIONS});
+            }
             double savedLat = session.getLastLat();
             double savedLng = session.getLastLng();
             if (savedLat != 0.0 || savedLng != 0.0) {
@@ -288,6 +314,11 @@ public class MainActivity extends AppCompatActivity {
         }
         if (session.isAutoDarkMode()) {
             autoDarkHelper.start();
+        }
+        // Otomatis tarik laporan & pembaruan status dari Google Sheets (2 arah) bila URL sudah diatur
+        String sheetsUrl = session.getSheetsWebhookUrl();
+        if (sheetsUrl != null && !sheetsUrl.trim().isEmpty() && GoogleSheetsHelper.validateWebhookUrl(sheetsUrl) == null) {
+            performTwoWayCloudSync(sheetsUrl, false);
         }
     }
 
@@ -553,31 +584,32 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void triggerQuickCloudSync() {
-        if (!session.isAdmin()) return;
         String url = session.getSheetsWebhookUrl();
         if (url == null || url.trim().isEmpty()) {
             Toast.makeText(this, "Masukkan URL Google Apps Script di menu Profil terlebih dahulu", Toast.LENGTH_LONG).show();
             showProfileDialog();
             return;
         }
-        syncAllUnsyncedReports(url);
+        performTwoWayCloudSync(url, true);
     }
 
-    private void syncAllUnsyncedReports(String url) {
+    /**
+     * Sinkronisasi 2 Arah (Upload lokal yang belum tersinkron + Pull laporan & status terbaru dari Google Sheets).
+     */
+    private void performTwoWayCloudSync(String url, boolean userTriggered) {
         String urlErr = GoogleSheetsHelper.validateWebhookUrl(url);
         if (urlErr != null) {
-            Toast.makeText(this, urlErr, Toast.LENGTH_LONG).show();
+            if (userTriggered) Toast.makeText(this, urlErr, Toast.LENGTH_LONG).show();
             return;
         }
-        int unsyncedCount = 0;
-        for (Report r : allReports) {
-            if (!r.isSynced()) unsyncedCount++;
+        if (isCloudSyncing) return;
+        isCloudSyncing = true;
+
+        if (userTriggered) {
+            Toast.makeText(this, "Menyinkronkan 2 arah dengan Google Sheets...", Toast.LENGTH_SHORT).show();
         }
-        if (unsyncedCount == 0) {
-            Toast.makeText(this, "Semua laporan sudah tersinkron ke Google Sheets ✓", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Toast.makeText(this, "Menyinkronkan " + unsyncedCount + " laporan ke Google Sheets...", Toast.LENGTH_SHORT).show();
+
+        // Tahap 1: Push laporan lokal yang belum tersinkron ke Google Sheets
         GoogleSheetsHelper.syncBatchReports(url, new ArrayList<>(allReports), new GoogleSheetsHelper.BatchSyncCallback() {
             @Override
             public void onReportSynced(int reportId) {
@@ -585,13 +617,112 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onComplete(int syncedCount, int failedCount) {
-                loadReports();
-                Toast.makeText(MainActivity.this,
-                        "Sinkron Cloud selesai: " + syncedCount + " berhasil, " + failedCount + " gagal.",
-                        Toast.LENGTH_LONG).show();
+            public void onComplete(int pushedCount, int failedPush) {
+                // Tahap 2: Pull seluruh laporan & foto Base64 dari Google Sheets (HTTP GET)
+                GoogleSheetsHelper.fetchReportsFromCloud(MainActivity.this, url, new GoogleSheetsHelper.FetchCallback() {
+                    @Override
+                    public void onFetched(List<Report> cloudReports) {
+                        isCloudSyncing = false;
+                        List<Report> newlyInserted = new ArrayList<>();
+                        int updatedCount = 0;
+
+                        for (Report cloudReport : cloudReports) {
+                            DbHelper.UpsertResult res = db.upsertReportFromCloud(cloudReport);
+                            if (res.action == DbHelper.UPSERT_INSERTED && res.reportId > 0) {
+                                Report saved = db.getReportById(res.reportId);
+                                if (saved != null) newlyInserted.add(saved);
+                            } else if (res.action == DbHelper.UPSERT_UPDATED) {
+                                updatedCount++;
+                            }
+                        }
+
+                        loadReports();
+
+                        // 1) Role Admin: Getar tunggal jika laporan baru masuk, DOUBLE GETAR jika 2+ laporan di radius dekat!
+                        if (session.isAdmin() && !newlyInserted.isEmpty()) {
+                            boolean hasNearbyCluster = false;
+                            for (Report r : newlyInserted) {
+                                if (db.hasNearbyNeighborReport(r, NEARBY_RADIUS_METERS)) {
+                                    hasNearbyCluster = true;
+                                    break;
+                                }
+                            }
+                            if (hasNearbyCluster) {
+                                VibrationHelper.vibrateDoubleCluster(MainActivity.this);
+                                Toast.makeText(MainActivity.this,
+                                        "Peringatan Admin: " + newlyInserted.size() + " laporan baru & ada 2+ laporan dalam radius dekat (<50m)!",
+                                        Toast.LENGTH_LONG).show();
+                            } else {
+                                VibrationHelper.vibrateSingleIncoming(MainActivity.this);
+                                Toast.makeText(MainActivity.this,
+                                        newlyInserted.size() + " laporan baru masuk dari Google Sheets!",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                            NotificationHelper.showAdminIncomingNotification(
+                                    MainActivity.this,
+                                    newlyInserted.size(),
+                                    hasNearbyCluster,
+                                    newlyInserted.get(0).getId()
+                            );
+                        } else if (!session.isAdmin()) {
+                            // 2) Role Mahasiswa: Cek apakah setelah pull ada laporan aktif di dekat posisi mahasiswa
+                            Location loc = gpsHelper != null ? gpsHelper.getLastLocation() : null;
+                            double lat = loc != null ? loc.getLatitude() : session.getLastLat();
+                            double lng = loc != null ? loc.getLongitude() : session.getLastLng();
+                            if (lat != 0.0 || lng != 0.0) {
+                                checkNearbyReportForStudent(lat, lng);
+                            }
+                        }
+
+                        if (userTriggered) {
+                            String msg = String.format(Locale.US,
+                                    "Sinkronisasi selesai: %d dikirim, %d laporan baru, %d status diperbarui.",
+                                    pushedCount, newlyInserted.size(), updatedCount);
+                            Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                        } else if (updatedCount > 0 && !session.isAdmin()) {
+                            Toast.makeText(MainActivity.this,
+                                    updatedCount + " status laporan diperbarui dari Admin.",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        isCloudSyncing = false;
+                        loadReports();
+                        if (userTriggered) {
+                            Toast.makeText(MainActivity.this,
+                                    "Upload: " + pushedCount + " berhasil. Pull gagal: " + error,
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
             }
         });
+    }
+
+    /**
+     * Role Mahasiswa: Bergetar + tampilkan notifikasi jika ada laporan aktif dalam radius dekat
+     * dari lokasi mahasiswa saat ini (mencegah duplikasi laporan).
+     */
+    private void checkNearbyReportForStudent(double lat, double lng) {
+        if (session.isAdmin()) return;
+        DbHelper.NearbyMatch match = db.findNearestOpenReport(lat, lng, NEARBY_RADIUS_METERS, -1);
+        if (match != null && match.report != null && match.report.getId() != lastWarnedNearbyReportId) {
+            lastWarnedNearbyReportId = match.report.getId();
+            VibrationHelper.vibrateWarning(this);
+            NotificationHelper.showNearbyDuplicateNotification(
+                    this,
+                    match.report.getId(),
+                    match.report.getTitle(),
+                    match.distanceMeters
+            );
+            Toast.makeText(this,
+                    String.format(Locale.US,
+                            "Info: Sudah ada laporan \"%s\" (~%.0fm dari Anda). Cek dulu agar tidak duplikat.",
+                            match.report.getTitle(), match.distanceMeters),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showProfileDialog() {
@@ -614,7 +745,7 @@ public class MainActivity extends AppCompatActivity {
 
         View layoutSheetsSection = view.findViewById(R.id.layoutSheetsSection);
         if (layoutSheetsSection != null) {
-            layoutSheetsSection.setVisibility(session.isAdmin() ? View.VISIBLE : View.GONE);
+            layoutSheetsSection.setVisibility(View.VISIBLE);
         }
 
         if (!autoDarkHelper.isSupported()) {
@@ -651,7 +782,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             dialog.dismiss();
-            syncAllUnsyncedReports(url);
+            performTwoWayCloudSync(url, true);
         });
 
         view.findViewById(R.id.btnLogout).setOnClickListener(v -> {
@@ -667,15 +798,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showSheetsGuideDialog() {
-        String guide = "Cara hubungkan ke Google Sheets (Gratis, 2 Menit):\n\n" +
-                "1. Buat Google Sheets baru → menu Ekstensi → Apps Script.\n" +
-                "2. Tempel kode doPost(e) yang ada di README.md proyek.\n" +
-                "3. Klik Terapkan (Deploy) → Deployment Baru → Aplikasi Web.\n" +
-                "4. Atur akses ke 'Siapa saja' (Anyone) → salin URL Web App.\n" +
-                "5. Tempel URL tersebut di kotak Google Sheets di sini. Laporan baru akan otomatis masuk ke Spreadsheet secara real-time!";
+        String guide = "Cara aktifkan Sinkronisasi 2 Arah Google Sheets (URL Tetap Sama):\n\n" +
+                "1. Buka Google Sheets → Ekstensi → Apps Script.\n" +
+                "2. Tempel kode doPost(e) + doGet(e) terbaru dari README.md.\n" +
+                "3. Klik Terapkan (Deploy) → Kelola deployment → ikon Pensil (Edit).\n" +
+                "4. Pilih Versi baru (New version) → akses 'Siapa saja' → Terapkan.\n" +
+                "5. Tempel URL Web App (/exec) di kotak ini pada HP Admin & Mahasiswa. " +
+                "Laporan teman akan otomatis masuk ke HP Admin & update status Admin ikut kembali ke HP Mahasiswa!";
 
         new AlertDialog.Builder(this)
-                .setTitle("Panduan Sinkron Google Sheets")
+                .setTitle("Panduan Sinkron 2 Arah Google Sheets")
                 .setMessage(guide)
                 .setPositiveButton("Mengerti", null)
                 .show();

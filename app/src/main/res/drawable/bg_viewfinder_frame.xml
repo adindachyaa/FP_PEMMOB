@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="184dp"
+    android:height="184dp"
+    android:viewportWidth="184"
+    android:viewportHeight="184">
+    <!-- Top-Left Camera Viewfinder Corner -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#118E91"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M14,44 L14,22 Q14,14 22,14 L44,14" />
+    <!-- Top-Right Camera Viewfinder Corner -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#118E91"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M140,14 L162,14 Q170,14 170,22 L170,44" />
+    <!-- Bottom-Left Camera Viewfinder Corner -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#18B8B0"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M14,140 L14,162 Q14,170 22,170 L44,170" />
+    <!-- Bottom-Right Camera Viewfinder Corner -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#18B8B0"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M140,170 L162,170 Q170,170 170,162 L170,140" />
+</vector>

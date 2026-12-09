@@ -45,36 +45,118 @@ GEMINI_API_KEY=ISI_API_KEY_GEMINI_ANDA
 
 ---
 
-## Cara Hubungkan Cloud Sync ke Google Sheets (Khusus Admin, Gratis)
+## Cara Hubungkan Cloud Sync 2 Arah ke Google Sheets (POST + GET, URL Tetap Sama)
 
-1. Buka [Google Sheets](https://sheets.google.com) dan buat spreadsheet baru (judul bebas, misalnya `Data Laporan LaporLens ITS`).
+1. Buka [Google Sheets](https://sheets.google.com) yang sudah kamu buat (atau buat baru).
 2. Klik menu **Ekstensi (Extensions) → Apps Script**.
-3. Hapus isi editor lalu tempel kode berikut:
+3. Hapus isi editor lalu tempel kode **2 arah (`doPost` + `doGet`)** berikut:
 
 ```javascript
 function doPost(e) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var headers = [
+    "ID", "Waktu", "Pelapor", "NRP", "Judul", "Kategori", "Urgensi",
+    "Status", "Deskripsi", "Alamat", "Latitude", "Longitude",
+    "Akurasi (m)", "Status GPS", "Cahaya", "Cuaca", "Tindak Lanjut"
+  ];
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow([
-      "ID", "Waktu", "Pelapor", "NRP", "Judul", "Kategori", "Urgensi",
-      "Status", "Deskripsi", "Alamat", "Latitude", "Longitude",
-      "Akurasi (m)", "Status GPS", "Cahaya", "Cuaca", "Tindak Lanjut"
-    ]);
+    sheet.appendRow(headers);
   }
+
   var d = JSON.parse(e.postData.contents);
-  sheet.appendRow([
-    d.id, d.created_at, d.reporter_name, d.reporter_nrp, d.title, d.category,
-    d.urgency, d.status, d.description, d.address, d.latitude, d.longitude,
-    d.gps_accuracy, d.is_mock_gps, d.light_lux, d.weather, d.follow_up_note
-  ]);
+  var data = sheet.getDataRange().getValues();
+  var headerRow = data[0];
+  var idxWaktu = headerRow.indexOf("Waktu");
+  var idxNrp = headerRow.indexOf("NRP");
+  var idxJudul = headerRow.indexOf("Judul");
+  var idxStatus = headerRow.indexOf("Status");
+  var idxNote = headerRow.indexOf("Tindak Lanjut");
+
+  // Cek apakah baris laporan sudah ada (untuk update status Admin / cegah duplikat)
+  for (var i = 1; i < data.length; i++) {
+    var sameWaktu = idxWaktu >= 0 && String(data[i][idxWaktu]) === String(d.created_at || "");
+    var sameNrp = idxNrp >= 0 && String(data[i][idxNrp]) === String(d.reporter_nrp || "");
+    var sameJudul = idxJudul >= 0 && String(data[i][idxJudul]) === String(d.title || "");
+    if (sameWaktu && sameNrp && sameJudul) {
+      if (idxStatus >= 0 && d.status) sheet.getRange(i + 1, idxStatus + 1).setValue(d.status);
+      if (idxNote >= 0 && d.follow_up_note !== undefined) sheet.getRange(i + 1, idxNote + 1).setValue(d.follow_up_note);
+      return ContentService.createTextOutput(JSON.stringify({ status: "updated" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+
+  // Jika belum ada, tambahkan baris baru sesuai urutan header yang ada
+  var newRow = [];
+  for (var c = 0; c < headerRow.length; c++) {
+    var h = String(headerRow[c]);
+    if (h === "ID") newRow.push(d.id || "");
+    else if (h === "Waktu") newRow.push(d.created_at || "");
+    else if (h === "Pelapor") newRow.push(d.reporter_name || "");
+    else if (h === "NRP") newRow.push(d.reporter_nrp || "");
+    else if (h === "Judul") newRow.push(d.title || "");
+    else if (h === "Kategori") newRow.push(d.category || "");
+    else if (h === "Urgensi") newRow.push(d.urgency || "");
+    else if (h === "Status") newRow.push(d.status || "Menunggu");
+    else if (h === "Deskripsi") newRow.push(d.description || "");
+    else if (h === "Alamat") newRow.push(d.address || "");
+    else if (h === "Latitude") newRow.push(d.latitude || 0);
+    else if (h === "Longitude") newRow.push(d.longitude || 0);
+    else if (h === "Akurasi (m)") newRow.push(d.gps_accuracy || 0);
+    else if (h === "Status GPS") newRow.push(d.is_mock_gps || "Asli");
+    else if (h === "Kompas") newRow.push(d.azimuth || "");
+    else if (h === "Kemiringan") newRow.push(d.pitch || "");
+    else if (h === "Cahaya") newRow.push(d.light_lux || "");
+    else if (h === "Cuaca") newRow.push(d.weather || "");
+    else if (h === "Catatan AI") newRow.push(d.ai_note || "");
+    else if (h === "Tindak Lanjut") newRow.push(d.follow_up_note || "");
+    else newRow.push("");
+  }
+  sheet.appendRow(newRow);
+
   return ContentService.createTextOutput(JSON.stringify({ status: "ok" }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = sheet.getDataRange().getValues();
+  var reports = [];
+  if (data.length > 1) {
+    var header = data[0];
+    for (var i = 1; i < data.length; i++) {
+      var row = data[i];
+      var obj = {};
+      for (var c = 0; c < header.length; c++) {
+        var h = String(header[c]);
+        if (h === "Waktu") obj.created_at = String(row[c]);
+        else if (h === "Pelapor") obj.reporter_name = String(row[c]);
+        else if (h === "NRP") obj.reporter_nrp = String(row[c]);
+        else if (h === "Judul") obj.title = String(row[c]);
+        else if (h === "Kategori") obj.category = String(row[c]);
+        else if (h === "Urgensi") obj.urgency = String(row[c]);
+        else if (h === "Status") obj.status = String(row[c]);
+        else if (h === "Deskripsi") obj.description = String(row[c]);
+        else if (h === "Alamat") obj.address = String(row[c]);
+        else if (h === "Latitude") obj.latitude = row[c];
+        else if (h === "Longitude") obj.longitude = row[c];
+        else if (h === "Akurasi (m)") obj.gps_accuracy = row[c];
+        else if (h === "Status GPS") obj.is_mock_gps = String(row[c]);
+        else if (h === "Cahaya") obj.light_lux = String(row[c]);
+        else if (h === "Cuaca") obj.weather = String(row[c]);
+        else if (h === "Catatan AI") obj.ai_note = String(row[c]);
+        else if (h === "Tindak Lanjut") obj.follow_up_note = String(row[c]);
+      }
+      if (obj.title && obj.title.trim() !== "") reports.push(obj);
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify({ status: "ok", reports: reports }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 ```
 
-4. Klik **Simpan (💾)** → **Terapkan (Deploy) → Deployment Baru → Aplikasi Web (Web App)**.
-5. Atur *Yang memiliki akses* ke **Siapa saja (Anyone)** → klik **Terapkan** → salin URL Web App (`https://script.google.com/macros/s/.../exec`).
-6. Login sebagai **Admin** (`0000000001` / `admin123`) → ketuk ikon **Profil** → tempel URL `/exec` di bagian **Sinkronisasi Cloud (Google Sheets)** → klik **Simpan URL**.
+4. **Jika sudah punya link deployment lama (agar URL tetap sama):**
+   Klik **Simpan (💾)** → **Terapkan (Deploy) → Kelola deployment (Manage deployments)** → klik ikon **Pensil (Edit)** → ubah Versi ke **Versi baru (New version)** → pastikan akses **Siapa saja (Anyone)** → klik **Terapkan (Deploy)**.
+5. Tempel URL Web App (`/exec`) pada menu **Profil → Sinkronisasi Cloud (Google Sheets)** di HP Mahasiswa dan HP Admin → klik **Simpan URL**.
 
 ---
 

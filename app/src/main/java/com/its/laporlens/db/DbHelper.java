@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.location.Location;
 
 import com.its.laporlens.activities.LoginActivity;
 import com.its.laporlens.models.Report;
@@ -24,6 +25,30 @@ public class DbHelper extends SQLiteOpenHelper {
     public static final String ROLE_ADMIN = "admin";
     public static final String ROLE_MAHASISWA = "mahasiswa";
     public static final String DEFAULT_ADMIN_NRP = "0000000001";
+
+    public static final int UPSERT_UNCHANGED = 0;
+    public static final int UPSERT_INSERTED = 1;
+    public static final int UPSERT_UPDATED = 2;
+
+    public static class UpsertResult {
+        public final int action;
+        public final int reportId;
+
+        public UpsertResult(int action, int reportId) {
+            this.action = action;
+            this.reportId = reportId;
+        }
+    }
+
+    public static class NearbyMatch {
+        public final Report report;
+        public final float distanceMeters;
+
+        public NearbyMatch(Report report, float distanceMeters) {
+            this.report = report;
+            this.distanceMeters = distanceMeters;
+        }
+    }
 
     private static final String HISTORY_CREATE_SQL = "CREATE TABLE IF NOT EXISTS status_history (" +
             "id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -335,6 +360,115 @@ public class DbHelper extends SQLiteOpenHelper {
         int rows = db.delete("reports", "id=?", new String[]{String.valueOf(id)});
         db.delete("status_history", "report_id=?", new String[]{String.valueOf(id)});
         return rows > 0;
+    }
+
+    /**
+     * Upsert laporan yang ditarik dari Google Sheets ke SQLite lokal tanpa duplikat.
+     * Mencocokkan berdasarkan created_at + reporter_nrp + title.
+     * Jika sudah ada dan status/catatan tindak lanjut berubah di Cloud, otomatis perbarui lokal.
+     */
+    public UpsertResult upsertReportFromCloud(Report cloud) {
+        if (cloud == null || cloud.getTitle() == null || cloud.getTitle().trim().isEmpty()) {
+            return new UpsertResult(UPSERT_UNCHANGED, -1);
+        }
+
+        SQLiteDatabase db = this.getWritableDatabase();
+        Cursor c = null;
+        try {
+            String nrp = safeStr(cloud.getReporterNrp(), "-");
+            String title = cloud.getTitle().trim();
+            String createdAt = safeStr(cloud.getCreatedAt(), "");
+
+            c = db.rawQuery(
+                    "SELECT id, status, follow_up_note, photo_path FROM reports WHERE reporter_nrp=? AND title=?",
+                    new String[]{nrp, title}
+            );
+            if (c != null && c.moveToFirst()) {
+                int existingId = c.getInt(0);
+                String localStatus = safeStr(c.getString(1), "Menunggu");
+                String localNote = c.getString(2) != null ? c.getString(2).trim() : "";
+                String localPhoto = c.getString(3) != null ? c.getString(3).trim() : "";
+
+                String cloudStatus = safeStr(cloud.getStatus(), "Menunggu");
+                String cloudNote = cloud.getFollowUpNote() != null ? cloud.getFollowUpNote().trim() : "";
+                String cloudPhoto = cloud.getPhotoPath() != null ? cloud.getPhotoPath().trim() : "";
+
+                boolean photoNeedsFill = localPhoto.isEmpty() && !cloudPhoto.isEmpty();
+                boolean statusChanged = !localStatus.equalsIgnoreCase(cloudStatus) || !localNote.equals(cloudNote);
+
+                if (statusChanged || photoNeedsFill) {
+                    ContentValues cv = new ContentValues();
+                    cv.put("status", cloudStatus);
+                    cv.put("follow_up_note", cloudNote);
+                    if (photoNeedsFill) cv.put("photo_path", cloudPhoto);
+                    cv.put("is_synced", 1);
+                    db.update("reports", cv, "id=?", new String[]{String.valueOf(existingId)});
+                    if (statusChanged) {
+                        addStatusHistory(db, existingId, cloudStatus, cloudNote, "Sinkronisasi Cloud", nowString());
+                        return new UpsertResult(UPSERT_UPDATED, existingId);
+                    }
+                    return new UpsertResult(UPSERT_UNCHANGED, existingId);
+                } else {
+                    markReportSynced(existingId, true);
+                    return new UpsertResult(UPSERT_UNCHANGED, existingId);
+                }
+            }
+        } finally {
+            if (c != null) c.close();
+        }
+
+        cloud.setSynced(true);
+        long newId = insertReport(cloud);
+        return newId > 0
+                ? new UpsertResult(UPSERT_INSERTED, (int) newId)
+                : new UpsertResult(UPSERT_UNCHANGED, -1);
+    }
+
+    /**
+     * Cari laporan aktif (belum Selesai) terdekat dalam radiusMeters dari koordinat (lat, lng).
+     */
+    public NearbyMatch findNearestOpenReport(double lat, double lng, double radiusMeters, int excludeId) {
+        if (lat == 0.0 && lng == 0.0) return null;
+        List<Report> all = getAllReports();
+        NearbyMatch best = null;
+        float[] dist = new float[1];
+
+        for (Report r : all) {
+            if (r.getId() == excludeId) continue;
+            if ("Selesai".equalsIgnoreCase(r.getStatus())) continue;
+            if (r.getLatitude() == 0.0 && r.getLongitude() == 0.0) continue;
+
+            Location.distanceBetween(lat, lng, r.getLatitude(), r.getLongitude(), dist);
+            if (dist[0] <= radiusMeters) {
+                if (best == null || dist[0] < best.distanceMeters) {
+                    best = new NearbyMatch(r, dist[0]);
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Cek apakah suatu laporan memiliki laporan lain (minimal 1 tetangga -> total >= 2 laporan)
+     * di dalam radiusMeters (untuk memicu double getar peringatan klaster pada Role Admin).
+     */
+    public boolean hasNearbyNeighborReport(Report target, double radiusMeters) {
+        if (target == null || (target.getLatitude() == 0.0 && target.getLongitude() == 0.0)) return false;
+        List<Report> all = getAllReports();
+        float[] dist = new float[1];
+        for (Report other : all) {
+            if (other.getId() == target.getId()) continue;
+            if (other.getLatitude() == 0.0 && other.getLongitude() == 0.0) continue;
+            Location.distanceBetween(
+                    target.getLatitude(), target.getLongitude(),
+                    other.getLatitude(), other.getLongitude(),
+                    dist
+            );
+            if (dist[0] <= radiusMeters) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String nowString() {

@@ -1,35 +1,46 @@
 package com.its.laporlens.utils;
 
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
+import android.util.Base64;
 
 import com.its.laporlens.models.Report;
+import com.its.laporlens.sensors.SensorSnapshotHelper;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
-import java.io.InputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Sinkronisasi laporan ke Google Sheets secara real-time via Google Apps Script Web App URL (Gratis).
- * Menangani redirect 302 Google Apps Script (POST -> GET script.googleusercontent.com) secara manual
- * agar tidak gagal HTTP 405 atau tertukar halaman login Google.
+ * Sinkronisasi 2 Arah ke Google Sheets via Google Apps Script Web App URL:
+ * - POST (upsert laporan baru beserta photo_base64 & update status tindak lanjut dari Admin)
+ * - GET (tarik seluruh laporan + decode photo_base64 ke penyimpanan lokal)
  */
 public class GoogleSheetsHelper {
 
-    private static final String TAG = "GoogleSheetsHelper";
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final Pattern NUMBER_PATTERN = Pattern.compile("-?\\d+(?:\\.\\d+)?");
 
     public interface SyncCallback {
         void onSuccess(String message);
@@ -41,34 +52,61 @@ public class GoogleSheetsHelper {
         void onComplete(int syncedCount, int failedCount);
     }
 
-    private static class PostResult {
-        final boolean ok;
-        final String message;
+    public interface FetchCallback {
+        void onFetched(List<Report> cloudReports);
+        void onError(String error);
+    }
 
-        PostResult(boolean ok, String message) {
-            this.ok = ok;
-            this.message = message;
+    public static String validateWebhookUrl(String url) {
+        if (url == null || url.trim().isEmpty()) {
+            return "URL Google Apps Script belum diisi.";
         }
+        String u = url.trim();
+        if (!u.startsWith("https://")) {
+            return "URL harus diawali https://";
+        }
+        if (u.contains("script.google.com") && !u.endsWith("/exec")) {
+            return "URL Apps Script harus URL Web App yang berakhiran /exec (bukan /edit atau /dev).";
+        }
+        return null;
     }
 
     public static void syncSingleReport(String webhookUrl, Report report, SyncCallback callback) {
-        String validationErr = validateWebhookUrl(webhookUrl);
-        if (validationErr != null) {
-            mainHandler.post(() -> callback.onError(validationErr));
+        if (webhookUrl == null || webhookUrl.trim().isEmpty()) {
+            if (callback != null) mainHandler.post(() -> callback.onError("URL Google Apps Script belum diatur."));
             return;
         }
         executor.execute(() -> {
-            PostResult res = postReportToWebhook(webhookUrl.trim(), report);
-            if (res.ok) {
-                mainHandler.post(() -> callback.onSuccess(res.message));
-            } else {
-                mainHandler.post(() -> callback.onError(res.message));
+            boolean ok = postReportToWebhook(webhookUrl.trim(), report, "upsert", true);
+            if (callback != null) {
+                if (ok) {
+                    mainHandler.post(() -> callback.onSuccess("Tersinkron ke Google Sheets"));
+                } else {
+                    mainHandler.post(() -> callback.onError("Gagal sinkronisasi ke Google Sheets. Periksa URL/internet."));
+                }
+            }
+        });
+    }
+
+    public static void updateStatusInCloud(String webhookUrl, Report report, SyncCallback callback) {
+        if (webhookUrl == null || webhookUrl.trim().isEmpty() || report == null) {
+            if (callback != null) mainHandler.post(() -> callback.onError("URL Google Apps Script belum diatur."));
+            return;
+        }
+        executor.execute(() -> {
+            boolean ok = postReportToWebhook(webhookUrl.trim(), report, "update_status", false);
+            if (callback != null) {
+                if (ok) {
+                    mainHandler.post(() -> callback.onSuccess("Status tersinkron ke Google Sheets"));
+                } else {
+                    mainHandler.post(() -> callback.onError("Gagal memperbarui status di Google Sheets."));
+                }
             }
         });
     }
 
     public static void syncBatchReports(String webhookUrl, List<Report> reports, BatchSyncCallback callback) {
-        if (validateWebhookUrl(webhookUrl) != null || reports == null || reports.isEmpty()) {
+        if (webhookUrl == null || webhookUrl.trim().isEmpty() || reports == null || reports.isEmpty()) {
             mainHandler.post(() -> callback.onComplete(0, 0));
             return;
         }
@@ -77,13 +115,11 @@ public class GoogleSheetsHelper {
             int failCount = 0;
             for (Report r : reports) {
                 if (r.isSynced()) continue;
-                PostResult res = postReportToWebhook(webhookUrl.trim(), r);
-                if (res.ok) {
+                if (postReportToWebhook(webhookUrl.trim(), r, "upsert", true)) {
                     okCount++;
                     final int syncedId = r.getId();
                     mainHandler.post(() -> callback.onReportSynced(syncedId));
                 } else {
-                    Log.w(TAG, "Batch sync failed for report #" + r.getId() + ": " + res.message);
                     failCount++;
                 }
             }
@@ -93,147 +129,305 @@ public class GoogleSheetsHelper {
         });
     }
 
-    public static String validateWebhookUrl(String url) {
-        if (url == null || url.trim().isEmpty()) {
-            return "URL Google Apps Script belum diatur di menu Profil.";
+    public static void fetchReportsFromCloud(Context context, String webhookUrl, FetchCallback callback) {
+        if (webhookUrl == null || webhookUrl.trim().isEmpty()) {
+            mainHandler.post(() -> callback.onError("URL Google Apps Script belum diatur."));
+            return;
         }
-        String u = url.trim();
-        if (u.contains("docs.google.com/spreadsheets")) {
-            return "URL salah! Gunakan URL Web App Apps Script (https://script.google.com/macros/s/.../exec), bukan link Spreadsheet.";
-        }
-        if (!u.startsWith("https://")) {
-            return "URL harus diawali https:// (contoh: https://script.google.com/macros/s/.../exec).";
-        }
-        if (u.contains("script.google.com") && u.endsWith("/dev")) {
-            return "URL berakhiran /dev tidak bisa diakses dari HP. Deploy sebagai Web App lalu salin URL yang berakhiran /exec.";
+        Context appCtx = context != null ? context.getApplicationContext() : null;
+        executor.execute(() -> {
+            try {
+                String body = executeGetFollowingRedirects(webhookUrl.trim());
+                if (body == null || body.trim().isEmpty()) {
+                    mainHandler.post(() -> callback.onError("Respons kosong dari Google Sheets."));
+                    return;
+                }
+
+                String trimmed = body.trim();
+                if (trimmed.startsWith("<")) {
+                    mainHandler.post(() -> callback.onError(
+                            "Apps Script belum mendukung doGet() atau akses belum 'Siapa saja'."));
+                    return;
+                }
+
+                JSONArray arr;
+                if (trimmed.startsWith("[")) {
+                    arr = new JSONArray(trimmed);
+                } else {
+                    JSONObject obj = new JSONObject(trimmed);
+                    arr = obj.optJSONArray("reports");
+                    if (arr == null) arr = obj.optJSONArray("data");
+                }
+
+                List<Report> list = new ArrayList<>();
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject item = arr.optJSONObject(i);
+                        if (item == null) continue;
+                        Report r = jsonToReport(appCtx, item);
+                        if (r != null) list.add(r);
+                    }
+                }
+                mainHandler.post(() -> callback.onFetched(list));
+            } catch (Exception e) {
+                mainHandler.post(() -> callback.onError("Gagal menarik data Cloud: " + e.getMessage()));
+            }
+        });
+    }
+
+    private static String executeGetFollowingRedirects(String initialUrl) throws Exception {
+        String currentUrl = initialUrl;
+        for (int redirect = 0; redirect < 6; redirect++) {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setConnectTimeout(18000);
+                conn.setReadTimeout(20000);
+
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307 || code == 308) {
+                    String location = conn.getHeaderField("Location");
+                    if (location == null || location.isEmpty()) break;
+                    currentUrl = location;
+                    continue;
+                }
+
+                if (code == HttpURLConnection.HTTP_OK) {
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader br = new BufferedReader(
+                            new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = br.readLine()) != null) sb.append(line);
+                    }
+                    return sb.toString();
+                } else {
+                    throw new Exception("HTTP " + code);
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
         }
         return null;
     }
 
-    private static PostResult postReportToWebhook(String webhookUrl, Report r) {
+    private static boolean postReportToWebhook(String webhookUrl, Report r, String action, boolean includePhoto) {
         HttpURLConnection conn = null;
-        HttpURLConnection redirectConn = null;
         try {
             JSONObject payload = new JSONObject();
+            payload.put("action", action);
             payload.put("id", r.getId());
-            payload.put("created_at", safe(r.getCreatedAt()));
-            payload.put("reporter_name", safe(r.getReporterName()));
-            payload.put("reporter_nrp", safe(r.getReporterNrp()));
-            payload.put("title", safe(r.getTitle()));
-            payload.put("category", safe(r.getCategory()));
-            payload.put("urgency", safe(r.getUrgency()));
-            payload.put("status", safe(r.getStatus()));
-            payload.put("description", safe(r.getDescription()));
-            payload.put("address", safe(r.getAddress()));
+            payload.put("created_at", r.getCreatedAt());
+            payload.put("reporter_name", r.getReporterName());
+            payload.put("reporter_nrp", r.getReporterNrp());
+            payload.put("title", r.getTitle());
+            payload.put("category", r.getCategory());
+            payload.put("urgency", r.getUrgency());
+            payload.put("status", r.getStatus());
+            payload.put("description", r.getDescription());
+            payload.put("address", r.getAddress());
             payload.put("latitude", r.getLatitude());
             payload.put("longitude", r.getLongitude());
             payload.put("gps_accuracy", r.getGpsAccuracy());
             payload.put("is_mock_gps", r.isMockLocation() ? "MOCK" : "Asli");
-            payload.put("azimuth", "-");
-            payload.put("pitch", "-");
+            payload.put("azimuth", String.format(Locale.US, "%.1f°", r.getAzimuth()));
+            payload.put("pitch", String.format(Locale.US, "%.1f°", r.getPitch()));
             payload.put("light_lux", String.format(Locale.US, "%.1f Lux (%s)",
-                    r.getLightLux(), safe(r.getLightCondition())));
-            payload.put("weather", safe(r.getWeatherInfo()));
-            payload.put("ai_note", safe(r.getAiConsistencyNote()));
-            payload.put("follow_up_note", safe(r.getFollowUpNote()));
+                    r.getLightLux(), r.getLightCondition()));
+            payload.put("weather", r.getWeatherInfo() != null ? r.getWeatherInfo() : "-");
+            payload.put("ai_note", r.getAiConsistencyNote() != null ? r.getAiConsistencyNote() : "-");
+            payload.put("follow_up_note", r.getFollowUpNote() != null ? r.getFollowUpNote() : "-");
 
-            byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+            // Kompres thumbnail kecil Base64 (< 35KB) agar aman disimpan di 1 sel Google Sheets (limit 50k chars)
+            if (includePhoto && r.getPhotoPath() != null && !r.getPhotoPath().isEmpty()) {
+                String b64 = encodePhotoThumbnail(r.getPhotoPath());
+                payload.put("photo_base64", b64);
+            } else {
+                payload.put("photo_base64", "");
+            }
 
             URL url = new URL(webhookUrl);
             conn = (HttpURLConnection) url.openConnection();
-            // WAJIB false: Google Apps Script mengembalikan 302 setelah doPost selesai.
-            // Jika true, HttpURLConnection Android sering mengirim ulang POST ke URL redirect -> HTTP 405.
-            conn.setInstanceFollowRedirects(false);
+            conn.setInstanceFollowRedirects(true);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            conn.setRequestProperty("Accept", "application/json, text/plain, */*");
-            conn.setRequestProperty("User-Agent", "LaporLens-ITS/1.0");
-            conn.setFixedLengthStreamingMode(bytes.length);
-            conn.setConnectTimeout(20000);
-            conn.setReadTimeout(20000);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(15000);
             conn.setDoOutput(true);
 
             try (OutputStream os = conn.getOutputStream()) {
-                os.write(bytes);
-                os.flush();
+                byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                os.write(bytes, 0, bytes.length);
             }
 
             int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_MOVED_TEMP
-                    || code == HttpURLConnection.HTTP_MOVED_PERM
-                    || code == HttpURLConnection.HTTP_SEE_OTHER
-                    || code == 307 || code == 308) {
-                String location = conn.getHeaderField("Location");
-                if (location == null || location.trim().isEmpty()) {
-                    return new PostResult(false, "Redirect Google tanpa tujuan (HTTP " + code + ").");
-                }
-                if (location.contains("accounts.google.com") || location.contains("ServiceLogin")) {
-                    return new PostResult(false,
-                            "Akses ditolak Google! Di Apps Script, atur 'Yang memiliki akses' ke 'Siapa saja (Anyone)' lalu Deploy ulang.");
-                }
-                // Ikuti redirect Google Apps Script dengan GET untuk membaca hasil eksekusi doPost
-                redirectConn = (HttpURLConnection) new URL(location).openConnection();
-                redirectConn.setInstanceFollowRedirects(true);
-                redirectConn.setRequestMethod("GET");
-                redirectConn.setConnectTimeout(15000);
-                redirectConn.setReadTimeout(15000);
-                int rCode = redirectConn.getResponseCode();
-                String rBody = readStream(rCode >= 400 ? redirectConn.getErrorStream() : redirectConn.getInputStream());
-                return evaluateResponse(rCode, rBody);
-            }
-
-            String body = readStream(code >= 400 ? conn.getErrorStream() : conn.getInputStream());
-            return evaluateResponse(code, body);
+            return code == 200 || code == 201 || code == 302;
         } catch (Exception e) {
-            Log.e(TAG, "postReportToWebhook failed", e);
-            return new PostResult(false, "Gagal terhubung ke Google Sheets: " + e.getMessage());
+            return false;
         } finally {
-            if (redirectConn != null) redirectConn.disconnect();
             if (conn != null) conn.disconnect();
         }
     }
 
-    private static PostResult evaluateResponse(int code, String body) {
-        String lower = body != null ? body.toLowerCase(Locale.US) : "";
-        if (code == 200 || code == 201) {
-            if (lower.contains("<!doctype html") || lower.contains("<html")) {
-                if (lower.contains("servicelogin") || lower.contains("sign in")) {
-                    return new PostResult(false,
-                            "Perlu login Google! Atur akses Web App ke 'Siapa saja (Anyone)' di Apps Script.");
-                }
-                if (lower.contains("script function not found") || lower.contains("exception") || lower.contains("error")) {
-                    return new PostResult(false,
-                            "Script Apps Script error. Pastikan fungsi bernama doPost(e) sudah disimpan & di-Deploy ulang.");
+    private static String encodePhotoThumbnail(String photoPath) {
+        try {
+            Bitmap bmp = ImageUtils.decodeSampledBitmap(photoPath, 360, 360);
+            if (bmp == null) return "";
+            Bitmap scaled = ImageUtils.scaleToMaxDimension(bmp, 360);
+            String b64 = ImageUtils.encodeBitmapToBase64Jpeg(scaled, 62);
+            if (scaled != bmp) scaled.recycle();
+            bmp.recycle();
+            // Pastikan tidak melebihi batas 50.000 karakter sel Google Sheets
+            if (b64.length() > 45000) {
+                Bitmap small = ImageUtils.decodeSampledBitmap(photoPath, 240, 240);
+                if (small != null) {
+                    b64 = ImageUtils.encodeBitmapToBase64Jpeg(small, 50);
+                    small.recycle();
                 }
             }
-            return new PostResult(true, "Tersinkron ke Google Sheets ✓");
+            return b64.length() <= 48000 ? b64 : "";
+        } catch (Exception e) {
+            return "";
         }
-        if (code == 401 || code == 403) {
-            return new PostResult(false,
-                    "Akses ditolak (HTTP " + code + "). Pastikan Web App diatur ke 'Siapa saja (Anyone)'.");
-        }
-        if (code == 404) {
-            return new PostResult(false,
-                    "URL Apps Script tidak ditemukan (HTTP 404). Cek kembali URL /exec Anda.");
-        }
-        return new PostResult(false, "Gagal sinkronisasi (HTTP " + code + "). Periksa URL Apps Script & koneksi internet.");
     }
 
-    private static String readStream(InputStream is) {
-        if (is == null) return "";
-        StringBuilder sb = new StringBuilder();
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-            String line;
-            int maxLen = 2000;
-            while ((line = br.readLine()) != null && sb.length() < maxLen) {
-                sb.append(line).append('\n');
+    private static Report jsonToReport(Context appCtx, JSONObject o) {
+        String title = o.optString("title", "").trim();
+        if (title.isEmpty()) return null;
+
+        Report r = new Report();
+        String rawTime = o.optString("created_at", "").trim();
+        r.setCreatedAt(normalizeTimestamp(rawTime));
+        r.setReporterName(o.optString("reporter_name", "Mahasiswa ITS"));
+        r.setReporterNrp(normalizeNrp(o.optString("reporter_nrp", "-")));
+        r.setTitle(title);
+        r.setCategory(o.optString("category", "Lainnya"));
+        r.setUrgency(o.optString("urgency", "Sedang"));
+        r.setStatus(o.optString("status", "Menunggu"));
+        r.setDescription(o.optString("description", "-"));
+        r.setAddress(o.optString("address", "Area Kampus ITS"));
+        r.setLatitude(parseDoubleFlexible(o.opt("latitude"), 0.0));
+        r.setLongitude(parseDoubleFlexible(o.opt("longitude"), 0.0));
+        r.setGpsAccuracy(parseDoubleFlexible(o.opt("gps_accuracy"), 15.0));
+
+        String mockStr = o.optString("is_mock_gps", "Asli");
+        r.setMockLocation(mockStr.toLowerCase(Locale.US).contains("mock") || "ya".equalsIgnoreCase(mockStr));
+
+        r.setAzimuth(parseDoubleFlexible(o.opt("azimuth"), 0.0));
+        r.setPitch(parseDoubleFlexible(o.opt("pitch"), 0.0));
+        r.setRoll(0.0);
+
+        double lux = parseDoubleFlexible(o.opt("light_lux"), 150.0);
+        r.setLightLux(lux);
+        r.setLightCondition(SensorSnapshotHelper.classifyLight(lux));
+        r.setStable(true);
+
+        String weather = o.optString("weather", "");
+        r.setWeatherInfo("-".equals(weather) ? "" : weather);
+
+        String aiNote = o.optString("ai_note", "");
+        r.setAiConsistencyNote("-".equals(aiNote) ? "" : aiNote);
+
+        String followUp = o.optString("follow_up_note", "");
+        r.setFollowUpNote("-".equals(followUp) ? "" : followUp);
+
+        // Decode photo_base64 dari Google Sheets ke file JPEG lokal agar foto dari HP teman tampil!
+        String photoBase64 = o.optString("photo_base64", "").trim();
+        if (appCtx != null && !photoBase64.isEmpty()) {
+            String savedPath = saveBase64PhotoToLocal(appCtx, photoBase64, r.getTitle(), r.getCreatedAt());
+            r.setPhotoPath(savedPath);
+        } else {
+            r.setPhotoPath("");
+        }
+
+        r.setSynced(true);
+        return r;
+    }
+
+    private static String saveBase64PhotoToLocal(Context ctx, String base64, String title, String createdAt) {
+        try {
+            String cleaned = base64;
+            int commaIdx = cleaned.indexOf(',');
+            if (commaIdx >= 0) cleaned = cleaned.substring(commaIdx + 1);
+            byte[] decodedBytes = Base64.decode(cleaned, Base64.DEFAULT);
+            if (decodedBytes == null || decodedBytes.length < 100) return "";
+
+            File dir = ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+            if (dir == null) return "";
+            if (!dir.exists()) dir.mkdirs();
+
+            String key = (title + "_" + createdAt).replaceAll("[^a-zA-Z0-9]", "_");
+            if (key.length() > 40) key = key.substring(0, 40);
+            File file = new File(dir, "CLOUD_" + key + ".jpg");
+            if (!file.exists() || file.length() == 0) {
+                try (FileOutputStream fos = new FileOutputStream(file)) {
+                    fos.write(decodedBytes);
+                    fos.flush();
+                }
             }
-        } catch (Exception ignored) {
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            return "";
         }
-        return sb.toString();
     }
 
-    private static String safe(String s) {
-        return (s != null && !s.trim().isEmpty()) ? s.trim() : "-";
+    /**
+     * Google Sheets sering memformat "2026-12-08 20:06:03" menjadi
+     * "Tue Dec 08 2026 20:06:03 GMT+0700 (Waktu Indonesia Barat)".
+     * Normalisasi ke "yyyy-MM-dd HH:mm:ss" agar rapi di UI dan cocok saat cek duplikat.
+     */
+    private static String normalizeTimestamp(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        }
+        String s = raw.trim();
+        if (s.matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) {
+            return s;
+        }
+        // Potong bagian dalam kurung seperti " (Waktu Indonesia Barat)"
+        int paren = s.indexOf('(');
+        String cleaned = paren > 0 ? s.substring(0, paren).trim() : s;
+        String[] patterns = {
+                "EEE MMM dd yyyy HH:mm:ss 'GMT'Z",
+                "EEE MMM dd yyyy HH:mm:ss",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss"
+        };
+        for (String p : patterns) {
+            try {
+                Date parsed = new SimpleDateFormat(p, Locale.US).parse(cleaned);
+                if (parsed != null) {
+                    return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(parsed);
+                }
+            } catch (Exception ignored) {}
+        }
+        return s;
+    }
+
+    private static String normalizeNrp(String rawNrp) {
+        if (rawNrp == null) return "-";
+        String s = rawNrp.trim();
+        // Google Sheets terkadang menghapus angka 0 di depan "0000000001" -> "1"
+        if ("1".equals(s)) return "0000000001";
+        return s.isEmpty() ? "-" : s;
+    }
+
+    private static double parseDoubleFlexible(Object raw, double fallback) {
+        if (raw == null) return fallback;
+        if (raw instanceof Number) return ((Number) raw).doubleValue();
+        String s = String.valueOf(raw).replace(",", ".");
+        Matcher m = NUMBER_PATTERN.matcher(s);
+        if (m.find()) {
+            try {
+                return Double.parseDouble(m.group());
+            } catch (Exception ignored) {}
+        }
+        return fallback;
     }
 }

@@ -25,6 +25,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -39,7 +40,9 @@ import com.its.laporlens.sensors.SensorSnapshotHelper;
 import com.its.laporlens.utils.GeoMathHelper;
 import com.its.laporlens.utils.GoogleSheetsHelper;
 import com.its.laporlens.utils.ImageUtils;
+import com.its.laporlens.utils.NotificationHelper;
 import com.its.laporlens.utils.SessionManager;
+import com.its.laporlens.utils.VibrationHelper;
 import com.its.laporlens.utils.WeatherHelper;
 
 import java.io.File;
@@ -118,6 +121,8 @@ public class CreateReportActivity extends AppCompatActivity {
     private boolean pendingCameraAfterPermission = false;
     private boolean hasGeocodedLiveAddress = false;
     private boolean hasFetchedLiveWeather = false;
+    private boolean hasWarnedNearbyDuplicate = false;
+    private static final double NEARBY_DUPLICATE_RADIUS_METERS = 50.0;
 
     private final ActivityResultLauncher<String[]> permissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
@@ -299,6 +304,9 @@ public class CreateReportActivity extends AppCompatActivity {
                         hasFetchedLiveWeather = true;
                         fetchWeatherAsync(location.getLatitude(), location.getLongitude());
                     }
+                    if (!session.isAdmin() && !hasWarnedNearbyDuplicate) {
+                        checkNearbyDuplicateForStudent(location.getLatitude(), location.getLongitude());
+                    }
                 }
             }
 
@@ -314,6 +322,43 @@ public class CreateReportActivity extends AppCompatActivity {
         double initLat = session.getLastLat() != 0.0 ? session.getLastLat() : GeoMathHelper.ITS_DEFAULT_LAT;
         double initLng = session.getLastLng() != 0.0 ? session.getLastLng() : GeoMathHelper.ITS_DEFAULT_LNG;
         fetchWeatherAsync(initLat, initLng);
+    }
+
+    /**
+     * Role Mahasiswa: Saat ada laporan aktif di radius dekat (<50m), aktifkan getar + notifikasi
+     * + dialog peringatan agar tidak membuat laporan duplikat.
+     */
+    private void checkNearbyDuplicateForStudent(double lat, double lng) {
+        DbHelper.NearbyMatch match = db.findNearestOpenReport(lat, lng, NEARBY_DUPLICATE_RADIUS_METERS, -1);
+        if (match == null || match.report == null) return;
+
+        hasWarnedNearbyDuplicate = true;
+        VibrationHelper.vibrateWarning(this);
+        NotificationHelper.showNearbyDuplicateNotification(
+                this,
+                match.report.getId(),
+                match.report.getTitle(),
+                match.distanceMeters
+        );
+
+        String message = String.format(Locale.US,
+                "Ditemukan laporan aktif \"%s\" (Kategori: %s, Status: %s) berjarak sekitar %.0f meter dari posisi Anda.\n\n" +
+                        "Periksa terlebih dahulu agar tidak terjadi laporan duplikat.",
+                match.report.getTitle(),
+                match.report.getCategory(),
+                match.report.getStatus(),
+                match.distanceMeters);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Laporan Serupa di Dekat Anda!")
+                .setMessage(message)
+                .setPositiveButton("Lihat Laporan", (dialog, which) -> {
+                    Intent i = new Intent(CreateReportActivity.this, DetailReportActivity.class);
+                    i.putExtra("REPORT_ID", match.report.getId());
+                    startActivity(i);
+                })
+                .setNegativeButton("Tetap Lapor Baru", null)
+                .show();
     }
 
     private void fetchWeatherAsync(double lat, double lng) {
@@ -634,6 +679,13 @@ public class CreateReportActivity extends AppCompatActivity {
         long rowId = db.insertReport(report);
         if (rowId > 0) {
             report.setId((int) rowId);
+            if (session.isAdmin()) {
+                if (db.hasNearbyNeighborReport(report, NEARBY_DUPLICATE_RADIUS_METERS)) {
+                    VibrationHelper.vibrateDoubleCluster(this);
+                } else {
+                    VibrationHelper.vibrateSingleIncoming(this);
+                }
+            }
             String sheetsUrl = session.getSheetsWebhookUrl();
             if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()) {
                 // Auto-sync ke Google Sheets di background tanpa menghambat UI
