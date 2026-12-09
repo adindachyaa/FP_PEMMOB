@@ -6,6 +6,8 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.location.Location;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -67,6 +69,13 @@ public class AiChatbotActivity extends AppCompatActivity {
 
     private SpeechRecognizer recognizer;
     private boolean isListening = false;
+    private boolean userRequestedStop = false;
+    private boolean isAutoFinalizeScheduled = false;
+    private final StringBuilder accumulatedSpeech = new StringBuilder();
+    private String latestPartialText = "";
+    private final Handler speechHandler = new Handler(Looper.getMainLooper());
+    private static final long SILENCE_SEND_DELAY_MS = 2800L;
+    private final Runnable autoFinalizeSpeechRunnable = this::finalizeAndSendSpeech;
 
     private TextToSpeech tts;
     private boolean ttsReady = false;
@@ -114,7 +123,11 @@ public class AiChatbotActivity extends AppCompatActivity {
         findViewById(R.id.btnBackChat).setOnClickListener(v -> finish());
         findViewById(R.id.btnChatSend).setOnClickListener(v -> submitTypedMessage());
         btnChatMic.setOnClickListener(v -> {
-            if (isListening) stopListening(); else startListening();
+            if (isListening) {
+                finalizeAndSendSpeech();
+            } else {
+                startListening();
+            }
         });
 
         btnToggleTts.setOnClickListener(v -> {
@@ -280,6 +293,7 @@ public class AiChatbotActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        speechHandler.removeCallbacksAndMessages(null);
         destroyRecognizer();
         shutdownTts();
     }
@@ -429,46 +443,111 @@ public class AiChatbotActivity extends AppCompatActivity {
             return;
         }
 
+        speechHandler.removeCallbacksAndMessages(null);
+        isAutoFinalizeScheduled = false;
+        accumulatedSpeech.setLength(0);
+        latestPartialText = "";
+        userRequestedStop = false;
+
+        txtLiveTranscript.setText("Menyiapkan mikrofon...");
+        setListeningUi(true);
+        beginSpeechSession();
+    }
+
+    private void beginSpeechSession() {
+        if (userRequestedStop || isFinishing() || isDestroyed()) return;
+
         destroyRecognizer();
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            @Override public void onReadyForSpeech(Bundle params) {
-                txtLiveTranscript.setText("Mendengarkan... silakan bicara");
-            }
-            @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float rmsdB) {}
-            @Override public void onBufferReceived(byte[] buffer) {}
-            @Override public void onEndOfSpeech() {
-                setListeningUi(false);
-            }
-
             @Override
-            public void onError(int error) {
-                setListeningUi(false);
-                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    Toast.makeText(AiChatbotActivity.this, "Suara tidak terdeteksi, coba tekan mic lagi.", Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(AiChatbotActivity.this, "Gagal mengenali suara (kode " + error + "). Silakan ketik pertanyaan.", Toast.LENGTH_SHORT).show();
+            public void onReadyForSpeech(Bundle params) {
+                if (accumulatedSpeech.length() == 0) {
+                    txtLiveTranscript.setText("Mendengarkan... silakan bicara (ketuk mic lagi untuk kirim)");
                 }
             }
 
             @Override
-            public void onResults(Bundle results) {
-                setListeningUi(false);
-                ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (list != null && !list.isEmpty()) {
-                    String spokenText = list.get(0).trim();
-                    if (!spokenText.isEmpty()) {
-                        sendUserQuestion(spokenText);
+            public void onBeginningOfSpeech() {
+                // Pengguna mulai/melanjutkan bicara -> batalkan timer kirim otomatis!
+                speechHandler.removeCallbacks(autoFinalizeSpeechRunnable);
+                isAutoFinalizeScheduled = false;
+            }
+
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                if (userRequestedStop) return;
+                // Jika sudah ada kalimat tersimpan dan error karena jeda diam, tetap buka mic sambil menunggu timer kirim selesai
+                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    if (accumulatedSpeech.length() > 0 || !latestPartialText.isEmpty()) {
+                        if (!isAutoFinalizeScheduled) {
+                            scheduleAutoFinalize();
+                        }
+                        speechHandler.postDelayed(() -> {
+                            if (!userRequestedStop && isListening) beginSpeechSession();
+                        }, 200L);
+                    } else {
+                        setListeningUi(false);
+                        destroyRecognizer();
+                        Toast.makeText(AiChatbotActivity.this, "Suara tidak terdeteksi, coba tekan mic lagi.", Toast.LENGTH_SHORT).show();
+                    }
+                } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                    speechHandler.postDelayed(() -> {
+                        if (!userRequestedStop && isListening) beginSpeechSession();
+                    }, 300L);
+                } else {
+                    if (accumulatedSpeech.length() > 0 || !latestPartialText.isEmpty()) {
+                        finalizeAndSendSpeech();
+                    } else {
+                        setListeningUi(false);
+                        destroyRecognizer();
+                        Toast.makeText(AiChatbotActivity.this, "Gagal mengenali suara (kode " + error + "). Silakan ketik pertanyaan.", Toast.LENGTH_SHORT).show();
                     }
                 }
             }
 
             @Override
-            public void onPartialResults(Bundle partialResults) {
-                ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            public void onResults(Bundle results) {
+                if (userRequestedStop) return;
+                ArrayList<String> list = results != null
+                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
                 if (list != null && !list.isEmpty()) {
-                    txtLiveTranscript.setText("\"" + list.get(0) + "\"");
+                    String chunk = list.get(0).trim();
+                    if (!chunk.isEmpty()) {
+                        if (accumulatedSpeech.length() > 0) accumulatedSpeech.append(" ");
+                        accumulatedSpeech.append(chunk);
+                    }
+                }
+                latestPartialText = "";
+                updateLiveTranscriptDisplay();
+
+                // Jangan langsung kirim saat jeda napas! Mulai hitung mundur 2.8 detik & lanjut dengar
+                scheduleAutoFinalize();
+                speechHandler.postDelayed(() -> {
+                    if (!userRequestedStop && isListening) {
+                        beginSpeechSession();
+                    }
+                }, 150L);
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if (userRequestedStop) return;
+                ArrayList<String> list = partialResults != null
+                        ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                if (list != null && !list.isEmpty()) {
+                    String partial = list.get(0).trim();
+                    if (!partial.isEmpty()) {
+                        // Masih berbicara -> tunda kirim otomatis
+                        speechHandler.removeCallbacks(autoFinalizeSpeechRunnable);
+                        isAutoFinalizeScheduled = false;
+                        latestPartialText = partial;
+                        updateLiveTranscriptDisplay();
+                    }
                 }
             }
 
@@ -480,14 +559,61 @@ public class AiChatbotActivity extends AppCompatActivity {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID");
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 4000L);
 
-        txtLiveTranscript.setText("Menyiapkan mikrofon...");
-        setListeningUi(true);
         recognizer.startListening(intent);
     }
 
+    private void updateLiveTranscriptDisplay() {
+        StringBuilder preview = new StringBuilder();
+        if (accumulatedSpeech.length() > 0) {
+            preview.append(accumulatedSpeech);
+        }
+        if (!latestPartialText.isEmpty()) {
+            if (preview.length() > 0) preview.append(" ");
+            preview.append(latestPartialText);
+        }
+        if (preview.length() > 0) {
+            txtLiveTranscript.setText("\"" + preview + "\"  (ketuk mic untuk kirim)");
+        }
+    }
+
+    private void scheduleAutoFinalize() {
+        speechHandler.removeCallbacks(autoFinalizeSpeechRunnable);
+        isAutoFinalizeScheduled = true;
+        speechHandler.postDelayed(autoFinalizeSpeechRunnable, SILENCE_SEND_DELAY_MS);
+    }
+
+    private void finalizeAndSendSpeech() {
+        speechHandler.removeCallbacksAndMessages(null);
+        isAutoFinalizeScheduled = false;
+        userRequestedStop = true;
+        setListeningUi(false);
+        destroyRecognizer();
+
+        StringBuilder full = new StringBuilder(accumulatedSpeech.toString().trim());
+        if (!latestPartialText.isEmpty()) {
+            if (full.length() > 0) full.append(" ");
+            full.append(latestPartialText.trim());
+        }
+        accumulatedSpeech.setLength(0);
+        latestPartialText = "";
+
+        String finalQuestion = full.toString().trim();
+        if (!finalQuestion.isEmpty()) {
+            sendUserQuestion(finalQuestion);
+        }
+    }
+
     private void stopListening() {
-        if (recognizer != null) recognizer.stopListening();
+        speechHandler.removeCallbacksAndMessages(null);
+        isAutoFinalizeScheduled = false;
+        userRequestedStop = true;
+        accumulatedSpeech.setLength(0);
+        latestPartialText = "";
+        destroyRecognizer();
         setListeningUi(false);
     }
 
@@ -507,10 +633,12 @@ public class AiChatbotActivity extends AppCompatActivity {
 
     private void destroyRecognizer() {
         if (recognizer != null) {
-            recognizer.destroy();
+            try {
+                recognizer.cancel();
+                recognizer.destroy();
+            } catch (Exception ignored) {}
             recognizer = null;
         }
-        isListening = false;
     }
 
     // ---------- Text-to-Speech ----------

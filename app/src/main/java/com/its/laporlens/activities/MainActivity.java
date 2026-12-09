@@ -8,6 +8,8 @@ import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
@@ -83,6 +85,25 @@ public class MainActivity extends AppCompatActivity {
     private boolean isCloudSyncing = false;
     private int lastWarnedNearbyReportId = -1;
     private static final double NEARBY_RADIUS_METERS = 50.0;
+    private static final long ADMIN_POLL_INTERVAL_MS = 6000L;
+    private static final long STUDENT_POLL_INTERVAL_MS = 15000L;
+
+    private final Handler autoSyncHandler = new Handler(Looper.getMainLooper());
+    private final Runnable autoSyncRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            String sheetsUrl = session != null ? session.getSheetsWebhookUrl() : "";
+            if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()
+                    && GoogleSheetsHelper.validateWebhookUrl(sheetsUrl) == null) {
+                performTwoWayCloudSync(sheetsUrl, false);
+            }
+            long interval = (session != null && session.isAdmin())
+                    ? ADMIN_POLL_INTERVAL_MS
+                    : STUDENT_POLL_INTERVAL_MS;
+            autoSyncHandler.postDelayed(this, interval);
+        }
+    };
 
     private final ActivityResultLauncher<String[]> locPermLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
@@ -319,18 +340,31 @@ public class MainActivity extends AppCompatActivity {
         if (session.isAutoDarkMode()) {
             autoDarkHelper.start();
         }
-        // Otomatis tarik laporan & pembaruan status dari Google Sheets (2 arah) bila URL sudah diatur
-        String sheetsUrl = session.getSheetsWebhookUrl();
-        if (sheetsUrl != null && !sheetsUrl.trim().isEmpty() && GoogleSheetsHelper.validateWebhookUrl(sheetsUrl) == null) {
-            performTwoWayCloudSync(sheetsUrl, false);
-        }
+        // Otomatis tarik laporan & pembaruan status dari Google Sheets (2 arah) secara real-time tanpa perlu pencet Sync
+        startLiveAutoSyncPolling();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        stopLiveAutoSyncPolling();
         if (gpsHelper != null) gpsHelper.stop();
         autoDarkHelper.stop();
+    }
+
+    private void startLiveAutoSyncPolling() {
+        autoSyncHandler.removeCallbacks(autoSyncRunnable);
+        String sheetsUrl = session.getSheetsWebhookUrl();
+        if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()
+                && GoogleSheetsHelper.validateWebhookUrl(sheetsUrl) == null) {
+            performTwoWayCloudSync(sheetsUrl, false);
+            long interval = session.isAdmin() ? ADMIN_POLL_INTERVAL_MS : STUDENT_POLL_INTERVAL_MS;
+            autoSyncHandler.postDelayed(autoSyncRunnable, interval);
+        }
+    }
+
+    private void stopLiveAutoSyncPolling() {
+        autoSyncHandler.removeCallbacks(autoSyncRunnable);
     }
 
     private void setStatusFilter(String status) {
@@ -626,6 +660,7 @@ public class MainActivity extends AppCompatActivity {
                     @Override
                     public void onFetched(List<Report> cloudReports) {
                         isCloudSyncing = false;
+                        if (isFinishing() || isDestroyed()) return;
                         List<Report> newlyInserted = new ArrayList<>();
                         int updatedCount = 0;
 
