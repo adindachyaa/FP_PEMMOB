@@ -77,6 +77,8 @@ public class MainActivity extends AppCompatActivity {
     private String selectedStatusFilter = "Semua";
     private String searchQuery = "";
     private boolean hasFetchedLiveWeather = false;
+    private long lastAutoPullMs = 0L;
+    private boolean isPullingCloud = false;
 
     private final ActivityResultLauncher<String[]> locPermLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
@@ -181,10 +183,14 @@ public class MainActivity extends AppCompatActivity {
                 }
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("Hapus Laporan?")
-                        .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari database lokal.")
+                        .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari HP dan Google Sheets.")
                         .setPositiveButton("Hapus", (dialog, which) -> {
                             db.deleteReport(target.getId());
-                            Toast.makeText(MainActivity.this, "Laporan dihapus", Toast.LENGTH_SHORT).show();
+                            String sheetsUrl = session.getSheetsWebhookUrl();
+                            if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()) {
+                                GoogleSheetsHelper.deleteReportFromSheets(sheetsUrl, target, null);
+                            }
+                            Toast.makeText(MainActivity.this, "Laporan dihapus ✓", Toast.LENGTH_SHORT).show();
                             loadReports();
                         })
                         .setNegativeButton("Batal", null)
@@ -283,12 +289,41 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         loadReports();
+        autoPullFromCloudIfConfigured();
         if (gpsHelper != null && gpsHelper.hasLocationPermission()) {
             gpsHelper.start();
         }
         if (session.isAutoDarkMode()) {
             autoDarkHelper.start();
         }
+    }
+
+    private void autoPullFromCloudIfConfigured() {
+        String url = session.getSheetsWebhookUrl();
+        if (url == null || url.trim().isEmpty()) return;
+        if (GoogleSheetsHelper.validateWebhookUrl(url) != null) return;
+        long now = System.currentTimeMillis();
+        if (isPullingCloud || (now - lastAutoPullMs < 15000L)) return;
+
+        isPullingCloud = true;
+        lastAutoPullMs = now;
+        GoogleSheetsHelper.fetchReportsFromSheets(this, url, new GoogleSheetsHelper.FetchCallback() {
+            @Override
+            public void onSuccess(List<Report> remoteReports) {
+                isPullingCloud = false;
+                int changed = db.upsertSyncedReports(remoteReports);
+                if (changed > 0) {
+                    loadReports();
+                    Toast.makeText(MainActivity.this,
+                            changed + " laporan baru dari Cloud ditambahkan ✓", Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                isPullingCloud = false;
+            }
+        });
     }
 
     @Override
@@ -574,7 +609,8 @@ public class MainActivity extends AppCompatActivity {
             if (!r.isSynced()) unsyncedCount++;
         }
         if (unsyncedCount == 0) {
-            Toast.makeText(this, "Semua laporan sudah tersinkron ke Google Sheets ✓", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Memeriksa laporan baru dari Google Sheets...", Toast.LENGTH_SHORT).show();
+            pullReportsFromCloud(url, 0, 0);
             return;
         }
         Toast.makeText(this, "Menyinkronkan " + unsyncedCount + " laporan ke Google Sheets...", Toast.LENGTH_SHORT).show();
@@ -587,9 +623,44 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onComplete(int syncedCount, int failedCount) {
                 loadReports();
-                Toast.makeText(MainActivity.this,
-                        "Sinkron Cloud selesai: " + syncedCount + " berhasil, " + failedCount + " gagal.",
-                        Toast.LENGTH_LONG).show();
+                pullReportsFromCloud(url, syncedCount, failedCount);
+            }
+        });
+    }
+
+    private void pullReportsFromCloud(String url, int pushedOk, int pushedFail) {
+        GoogleSheetsHelper.fetchReportsFromSheets(this, url, new GoogleSheetsHelper.FetchCallback() {
+            @Override
+            public void onSuccess(List<Report> remoteReports) {
+                lastAutoPullMs = System.currentTimeMillis();
+                int pulled = db.upsertSyncedReports(remoteReports);
+                loadReports();
+                if (pushedOk > 0 || pushedFail > 0) {
+                    Toast.makeText(MainActivity.this,
+                            "Sinkron 2 arah selesai: " + pushedOk + " terkirim"
+                                    + (pushedFail > 0 ? " (" + pushedFail + " gagal)" : "")
+                                    + ", " + pulled + " ditarik dari Cloud ✓",
+                            Toast.LENGTH_LONG).show();
+                } else if (pulled > 0) {
+                    Toast.makeText(MainActivity.this,
+                            pulled + " laporan baru berhasil ditarik dari Cloud ✓",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(MainActivity.this,
+                            "Semua laporan lokal & Cloud sudah sinkron ✓",
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                if (pushedOk > 0 || pushedFail > 0) {
+                    Toast.makeText(MainActivity.this,
+                            "Terkirim: " + pushedOk + ", gagal: " + pushedFail + ". Tarik Cloud: " + error,
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(MainActivity.this, error, Toast.LENGTH_LONG).show();
+                }
             }
         });
     }

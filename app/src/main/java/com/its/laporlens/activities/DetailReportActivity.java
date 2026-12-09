@@ -278,6 +278,16 @@ public class DetailReportActivity extends AppCompatActivity {
             if (db.updateReportStatus(reportId, newStatus, newNote, session.getNama())) {
                 Toast.makeText(DetailReportActivity.this, "Status laporan diperbarui: " + newStatus, Toast.LENGTH_SHORT).show();
                 loadReportData();
+                String sheetsUrl = session.getSheetsWebhookUrl();
+                if (report != null && sheetsUrl != null && !sheetsUrl.trim().isEmpty()) {
+                    final int syncedReportId = report.getId();
+                    GoogleSheetsHelper.syncSingleReport(sheetsUrl, report, new GoogleSheetsHelper.SyncCallback() {
+                        @Override public void onSuccess(String message) {
+                            db.markReportSynced(syncedReportId, true);
+                        }
+                        @Override public void onError(String error) {}
+                    });
+                }
             } else {
                 Toast.makeText(DetailReportActivity.this, "Gagal memperbarui status", Toast.LENGTH_SHORT).show();
             }
