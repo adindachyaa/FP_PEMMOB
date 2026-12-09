@@ -347,7 +347,7 @@ public class MapActivity extends AppCompatActivity {
                     @Override
                     public void onRouteReady(RouteHelper.RouteResult result) {
                         btnMapRoute.setEnabled(true);
-                        btnMapRoute.setText("Rute Jalan");
+                        btnMapRoute.setText("Rute");
 
                         clearActiveRoute();
 
@@ -363,7 +363,7 @@ public class MapActivity extends AppCompatActivity {
                         String modeTag = result.fromOsrm ? "OSRM" : "Garis Lurus";
                         String originTag = usingFallbackStart ? " dari Pusat ITS" : "";
                         String info = String.format(Locale.US,
-                                "Rute Jalan Kaki%s (%s): %s • Estimasi ~%.0f menit",
+                                "Rute%s (%s): %s • Estimasi ~%.0f menit",
                                 originTag,
                                 modeTag,
                                 GeoMathHelper.formatDistance((float) result.distanceMeters),
@@ -383,7 +383,7 @@ public class MapActivity extends AppCompatActivity {
                     @Override
                     public void onRouteError(String message) {
                         btnMapRoute.setEnabled(true);
-                        btnMapRoute.setText("Rute Jalan");
+                        btnMapRoute.setText("Rute");
                         Toast.makeText(MapActivity.this, message, Toast.LENGTH_SHORT).show();
                     }
                 });
