@@ -13,7 +13,7 @@ public class SessionManager {
     private static final String KEY_LAST_CATEGORY_FILTER = "last_category_filter";
     private static final String KEY_AUTO_DARK_MODE = "auto_dark_mode";
     private static final String KEY_SHEETS_URL = "sheets_webhook_url";
-    public static final String DEFAULT_SHEETS_WEBHOOK_URL =
+    public static final String DEFAULT_SHEETS_URL =
             "https://script.google.com/macros/s/AKfycbwCEWP1m0L-hSNpi7VhFRw767LyN7xnNdlIb5WZXxCbaZEiIH9I7BoCaOyM9cFLZXDf/exec";
     private static final String KEY_LAST_LAT = "last_known_lat";
     private static final String KEY_LAST_LNG = "last_known_lng";
@@ -83,10 +83,10 @@ public class SessionManager {
 
     public String getSheetsWebhookUrl() {
         String saved = pref.getString(KEY_SHEETS_URL, "");
-        if (saved == null || saved.trim().isEmpty()) {
-            return DEFAULT_SHEETS_WEBHOOK_URL;
+        if (saved != null && !saved.trim().isEmpty()) {
+            return saved.trim();
         }
-        return saved.trim();
+        return DEFAULT_SHEETS_URL;
     }
 
     public void saveLastCoordinates(double lat, double lng) {

@@ -187,10 +187,14 @@ public class MainActivity extends AppCompatActivity {
                 }
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("Hapus Laporan?")
-                        .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari database lokal.")
+                        .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari HP dan Google Sheets.")
                         .setPositiveButton("Hapus", (dialog, which) -> {
                             db.deleteReport(target.getId());
-                            Toast.makeText(MainActivity.this, "Laporan dihapus", Toast.LENGTH_SHORT).show();
+                            String sheetsUrl = session.getSheetsWebhookUrl();
+                            if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()) {
+                                GoogleSheetsHelper.deleteReportFromSheets(sheetsUrl, target, null);
+                            }
+                            Toast.makeText(MainActivity.this, "Laporan dihapus ✓", Toast.LENGTH_SHORT).show();
                             loadReports();
                         })
                         .setNegativeButton("Batal", null)
@@ -608,7 +612,6 @@ public class MainActivity extends AppCompatActivity {
         if (userTriggered) {
             Toast.makeText(this, "Menyinkronkan 2 arah dengan Google Sheets...", Toast.LENGTH_SHORT).show();
         }
-
         // Tahap 1: Push laporan lokal yang belum tersinkron ke Google Sheets
         GoogleSheetsHelper.syncBatchReports(url, new ArrayList<>(allReports), new GoogleSheetsHelper.BatchSyncCallback() {
             @Override

@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 
 /**
  * Sinkronisasi 2 Arah ke Google Sheets via Google Apps Script Web App URL:
- * - POST (upsert laporan baru beserta photo_base64 & update status tindak lanjut dari Admin)
+ * - POST (upsert laporan baru beserta photo_base64, update status tindak lanjut Admin, & cloud delete)
  * - GET (tarik seluruh laporan + decode photo_base64 ke penyimpanan lokal)
  */
 public class GoogleSheetsHelper {
@@ -100,6 +100,24 @@ public class GoogleSheetsHelper {
                     mainHandler.post(() -> callback.onSuccess("Status tersinkron ke Google Sheets"));
                 } else {
                     mainHandler.post(() -> callback.onError("Gagal memperbarui status di Google Sheets."));
+                }
+            }
+        });
+    }
+
+    public static void deleteReportFromSheets(String webhookUrl, Report report, SyncCallback callback) {
+        String err = validateWebhookUrl(webhookUrl);
+        if (err != null || report == null) {
+            if (callback != null) mainHandler.post(() -> callback.onError(err != null ? err : "Laporan kosong"));
+            return;
+        }
+        executor.execute(() -> {
+            boolean ok = postDeleteToWebhook(webhookUrl.trim(), report);
+            if (callback != null) {
+                if (ok) {
+                    mainHandler.post(() -> callback.onSuccess("Laporan dihapus dari Google Sheets ✓"));
+                } else {
+                    mainHandler.post(() -> callback.onError("Gagal menghapus di Google Sheets."));
                 }
             }
         });
@@ -217,8 +235,20 @@ public class GoogleSheetsHelper {
         return null;
     }
 
+    private static boolean postDeleteToWebhook(String webhookUrl, Report r) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("action", "delete");
+            payload.put("created_at", r.getCreatedAt() != null ? r.getCreatedAt() : "");
+            payload.put("reporter_nrp", r.getReporterNrp() != null ? r.getReporterNrp() : "");
+            payload.put("title", r.getTitle() != null ? r.getTitle() : "");
+            return sendJsonPost(webhookUrl, payload.toString());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static boolean postReportToWebhook(String webhookUrl, Report r, String action, boolean includePhoto) {
-        HttpURLConnection conn = null;
         try {
             JSONObject payload = new JSONObject();
             payload.put("action", action);
@@ -244,14 +274,21 @@ public class GoogleSheetsHelper {
             payload.put("ai_note", r.getAiConsistencyNote() != null ? r.getAiConsistencyNote() : "-");
             payload.put("follow_up_note", r.getFollowUpNote() != null ? r.getFollowUpNote() : "-");
 
-            // Kompres thumbnail kecil Base64 (< 35KB) agar aman disimpan di 1 sel Google Sheets (limit 50k chars)
             if (includePhoto && r.getPhotoPath() != null && !r.getPhotoPath().isEmpty()) {
-                String b64 = encodePhotoThumbnail(r.getPhotoPath());
-                payload.put("photo_base64", b64);
+                payload.put("photo_base64", encodePhotoThumbnail(r.getPhotoPath()));
             } else {
                 payload.put("photo_base64", "");
             }
 
+            return sendJsonPost(webhookUrl, payload.toString());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean sendJsonPost(String webhookUrl, String jsonBody) {
+        HttpURLConnection conn = null;
+        try {
             URL url = new URL(webhookUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(true);
@@ -262,7 +299,7 @@ public class GoogleSheetsHelper {
             conn.setDoOutput(true);
 
             try (OutputStream os = conn.getOutputStream()) {
-                byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
                 os.write(bytes, 0, bytes.length);
             }
 
@@ -283,7 +320,6 @@ public class GoogleSheetsHelper {
             String b64 = ImageUtils.encodeBitmapToBase64Jpeg(scaled, 62);
             if (scaled != bmp) scaled.recycle();
             bmp.recycle();
-            // Pastikan tidak melebihi batas 50.000 karakter sel Google Sheets
             if (b64.length() > 45000) {
                 Bitmap small = ImageUtils.decodeSampledBitmap(photoPath, 240, 240);
                 if (small != null) {
@@ -337,11 +373,9 @@ public class GoogleSheetsHelper {
         String followUp = o.optString("follow_up_note", "");
         r.setFollowUpNote("-".equals(followUp) ? "" : followUp);
 
-        // Decode photo_base64 dari Google Sheets ke file JPEG lokal agar foto dari HP teman tampil!
         String photoBase64 = o.optString("photo_base64", "").trim();
         if (appCtx != null && !photoBase64.isEmpty()) {
-            String savedPath = saveBase64PhotoToLocal(appCtx, photoBase64, r.getTitle(), r.getCreatedAt());
-            r.setPhotoPath(savedPath);
+            r.setPhotoPath(saveBase64PhotoToLocal(appCtx, photoBase64, r.getTitle(), r.getCreatedAt()));
         } else {
             r.setPhotoPath("");
         }
@@ -377,11 +411,6 @@ public class GoogleSheetsHelper {
         }
     }
 
-    /**
-     * Google Sheets sering memformat "2026-12-08 20:06:03" menjadi
-     * "Tue Dec 08 2026 20:06:03 GMT+0700 (Waktu Indonesia Barat)".
-     * Normalisasi ke "yyyy-MM-dd HH:mm:ss" agar rapi di UI dan cocok saat cek duplikat.
-     */
     private static String normalizeTimestamp(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
             return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
@@ -390,7 +419,6 @@ public class GoogleSheetsHelper {
         if (s.matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) {
             return s;
         }
-        // Potong bagian dalam kurung seperti " (Waktu Indonesia Barat)"
         int paren = s.indexOf('(');
         String cleaned = paren > 0 ? s.substring(0, paren).trim() : s;
         String[] patterns = {
@@ -413,7 +441,6 @@ public class GoogleSheetsHelper {
     private static String normalizeNrp(String rawNrp) {
         if (rawNrp == null) return "-";
         String s = rawNrp.trim();
-        // Google Sheets terkadang menghapus angka 0 di depan "0000000001" -> "1"
         if ("1".equals(s)) return "0000000001";
         return s.isEmpty() ? "-" : s;
     }

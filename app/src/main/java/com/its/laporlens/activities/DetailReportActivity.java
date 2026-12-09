@@ -282,9 +282,11 @@ public class DetailReportActivity extends AppCompatActivity {
                 String sheetsUrl = session.getSheetsWebhookUrl();
                 if (report != null && sheetsUrl != null && !sheetsUrl.trim().isEmpty()
                         && GoogleSheetsHelper.validateWebhookUrl(sheetsUrl) == null) {
+                    final int syncedReportId = report.getId();
                     GoogleSheetsHelper.updateStatusInCloud(sheetsUrl, report, new GoogleSheetsHelper.SyncCallback() {
                         @Override
                         public void onSuccess(String message) {
+                            db.markReportSynced(syncedReportId, true);
                             Toast.makeText(DetailReportActivity.this, "Status tersinkron ke Google Sheets ✓", Toast.LENGTH_SHORT).show();
                         }
 

@@ -264,6 +264,72 @@ public class DbHelper extends SQLiteOpenHelper {
         return id;
     }
 
+    /**
+     * Memasukkan atau memperbarui laporan yang ditarik dari Google Sheets tanpa membuat duplikat.
+     * Deduplikasi memakai pasangan (created_at + title).
+     * Mengembalikan jumlah laporan baru atau yang statusnya diperbarui.
+     */
+    public int upsertSyncedReports(List<Report> remoteReports) {
+        if (remoteReports == null || remoteReports.isEmpty()) return 0;
+        SQLiteDatabase db = this.getWritableDatabase();
+        int changedCount = 0;
+
+        for (Report r : remoteReports) {
+            if (r == null || r.getTitle() == null || r.getTitle().trim().isEmpty()) continue;
+            String title = r.getTitle().trim();
+            String createdAt = safeStr(r.getCreatedAt(), "");
+            String remoteStatus = safeStr(r.getStatus(), "Menunggu");
+            String remoteNote = r.getFollowUpNote() != null ? r.getFollowUpNote().trim() : "";
+
+            Cursor c = null;
+            try {
+                if (!createdAt.isEmpty()) {
+                    c = db.rawQuery(
+                            "SELECT id, status, follow_up_note, photo_path FROM reports WHERE created_at=? AND title=? LIMIT 1",
+                            new String[]{createdAt, title}
+                    );
+                } else {
+                    c = db.rawQuery(
+                            "SELECT id, status, follow_up_note, photo_path FROM reports WHERE title=? AND reporter_nrp=? LIMIT 1",
+                            new String[]{title, safeStr(r.getReporterNrp(), "-")}
+                    );
+                }
+
+                if (c != null && c.moveToFirst()) {
+                    int existingId = c.getInt(0);
+                    String localStatus = c.getString(1);
+                    String localNote = c.getString(2);
+                    String localPhoto = c.getString(3);
+                    String remotePhoto = r.getPhotoPath() != null ? r.getPhotoPath().trim() : "";
+                    boolean statusChanged = !remoteStatus.equalsIgnoreCase(localStatus != null ? localStatus : "");
+                    boolean noteChanged = !remoteNote.equals(localNote != null ? localNote : "");
+                    boolean photoAdded = (localPhoto == null || localPhoto.trim().isEmpty()) && !remotePhoto.isEmpty();
+                    if (statusChanged || noteChanged || photoAdded) {
+                        ContentValues upd = new ContentValues();
+                        upd.put("status", remoteStatus);
+                        upd.put("follow_up_note", remoteNote);
+                        if (photoAdded) {
+                            upd.put("photo_path", remotePhoto);
+                        }
+                        upd.put("is_synced", 1);
+                        db.update("reports", upd, "id=?", new String[]{String.valueOf(existingId)});
+                        if (statusChanged) {
+                            addStatusHistory(db, existingId, remoteStatus, remoteNote, "Sinkron Cloud", nowString());
+                        }
+                        changedCount++;
+                    }
+                } else {
+                    r.setSynced(true);
+                    long newId = insertReport(r);
+                    if (newId > 0) changedCount++;
+                }
+            } finally {
+                if (c != null) c.close();
+            }
+        }
+        return changedCount;
+    }
+
     public List<Report> getAllReports() {
         List<Report> list = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
