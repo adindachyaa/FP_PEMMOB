@@ -25,6 +25,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.res.ResourcesCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.its.laporlens.R;
@@ -171,7 +172,7 @@ public class AiChatbotActivity extends AppCompatActivity {
         TextView label = new TextView(this);
         label.setText("LaporLens AI");
         label.setTextSize(11f);
-        label.setTypeface(null, android.graphics.Typeface.BOLD);
+        label.setTypeface(ResourcesCompat.getFont(this, R.font.poppins_bold));
         label.setTextColor(ContextCompat.getColor(this, R.color.primary));
         card.addView(label);
 
@@ -380,7 +381,7 @@ public class AiChatbotActivity extends AppCompatActivity {
         TextView label = new TextView(this);
         label.setText(senderLabel);
         label.setTextSize(11f);
-        label.setTypeface(null, android.graphics.Typeface.BOLD);
+        label.setTypeface(ResourcesCompat.getFont(this, R.font.poppins_bold));
         label.setTextColor(ContextCompat.getColor(this, R.color.primary));
         card.addView(label);
 

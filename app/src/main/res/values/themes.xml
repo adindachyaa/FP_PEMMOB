@@ -16,9 +16,68 @@
         <item name="android:textColorSecondary">@color/textSecondary</item>
         <item name="android:statusBarColor">@color/header_start</item>
         <item name="border">@color/border</item>
+
+        <!-- Global Typography: Poppins -->
+        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/poppins</item>
+        <item name="textAppearanceHeadline5">@style/TextAppearance.LaporLens.Headline5</item>
+        <item name="textAppearanceHeadline6">@style/TextAppearance.LaporLens.Headline6</item>
+        <item name="textAppearanceSubtitle1">@style/TextAppearance.LaporLens.Subtitle1</item>
+        <item name="textAppearanceSubtitle2">@style/TextAppearance.LaporLens.Subtitle2</item>
+        <item name="textAppearanceBody1">@style/TextAppearance.LaporLens.Body1</item>
+        <item name="textAppearanceBody2">@style/TextAppearance.LaporLens.Body2</item>
+        <item name="textAppearanceCaption">@style/TextAppearance.LaporLens.Caption</item>
+        <item name="textAppearanceButton">@style/TextAppearance.LaporLens.Button</item>
+        <item name="textAppearanceOverline">@style/TextAppearance.LaporLens.Overline</item>
     </style>
 
     <style name="Theme.LaporLens" parent="Base.Theme.LaporLens" />
+
+    <style name="TextAppearance.LaporLens.Headline5" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="fontFamily">@font/poppins_bold</item>
+        <item name="android:fontFamily">@font/poppins_bold</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Headline6" parent="TextAppearance.MaterialComponents.Headline6">
+        <item name="fontFamily">@font/poppins_semibold</item>
+        <item name="android:fontFamily">@font/poppins_semibold</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Subtitle1" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="fontFamily">@font/poppins_medium</item>
+        <item name="android:fontFamily">@font/poppins_medium</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Subtitle2" parent="TextAppearance.MaterialComponents.Subtitle2">
+        <item name="fontFamily">@font/poppins_medium</item>
+        <item name="android:fontFamily">@font/poppins_medium</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Body1" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="fontFamily">@font/poppins</item>
+        <item name="android:fontFamily">@font/poppins</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Body2" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="fontFamily">@font/poppins</item>
+        <item name="android:fontFamily">@font/poppins</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Caption" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="fontFamily">@font/poppins</item>
+        <item name="android:fontFamily">@font/poppins</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Button" parent="TextAppearance.MaterialComponents.Button">
+        <item name="fontFamily">@font/poppins_semibold</item>
+        <item name="android:fontFamily">@font/poppins_semibold</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="TextAppearance.LaporLens.Overline" parent="TextAppearance.MaterialComponents.Overline">
+        <item name="fontFamily">@font/poppins_medium</item>
+        <item name="android:fontFamily">@font/poppins_medium</item>
+    </style>
 
     <style name="RoundedImage12">
         <item name="cornerFamily">rounded</item>

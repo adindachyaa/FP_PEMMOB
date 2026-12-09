@@ -3,7 +3,10 @@ package com.its.laporlens.activities;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
@@ -534,6 +537,7 @@ public class MainActivity extends AppCompatActivity {
         renderCategoryBarChart(layoutBars);
 
         view.findViewById(R.id.btnCloseSummary).setOnClickListener(v -> dialog.dismiss());
+        applyRoundedTransparentDialogWindow(dialog);
         dialog.show();
 
         AiReportAnalyzer.analyzeCampusSummary(new ArrayList<>(allReports), (headline, priorityAction, riskInsight, fromGemini) -> {
@@ -832,7 +836,17 @@ public class MainActivity extends AppCompatActivity {
             finish();
         });
 
+        applyRoundedTransparentDialogWindow(dialog);
         dialog.show();
+    }
+
+    private void applyRoundedTransparentDialogWindow(AlertDialog dialog) {
+        if (dialog != null && dialog.getWindow() != null) {
+            int insetPx = Math.round(16 * getResources().getDisplayMetrics().density);
+            dialog.getWindow().setBackgroundDrawable(
+                    new InsetDrawable(new ColorDrawable(Color.TRANSPARENT), insetPx)
+            );
+        }
     }
 
     private void showSheetsGuideDialog() {

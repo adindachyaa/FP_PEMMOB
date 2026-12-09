@@ -51,11 +51,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:letterSpacing="0.16"
+            android:fontFamily="@font/poppins_semibold"
+            android:letterSpacing="0.14"
             android:text="CAMPUS FACILITY CARE"
             android:textColor="#0D6E77"
-            android:textSize="10.5sp"
-            android:textStyle="bold" />
+            android:textSize="10.5sp" />
     </LinearLayout>
 
     <!-- Centerpiece: Camera Autofocus Viewfinder + Actual LaporLens Logo -->
@@ -161,11 +161,11 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:letterSpacing="0.06"
+        android:fontFamily="@font/poppins_semibold"
+        android:letterSpacing="0.04"
         android:text="See It. Snap It. Solve It."
         android:textColor="#34565C"
-        android:textSize="16sp"
-        android:textStyle="bold"
+        android:textSize="15.5sp"
         app:layout_constraintBottom_toTopOf="@id/layoutBottomCta"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
