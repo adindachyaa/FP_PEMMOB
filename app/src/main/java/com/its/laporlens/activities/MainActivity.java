@@ -787,7 +787,7 @@ public class MainActivity extends AppCompatActivity {
 
         View layoutSheetsSection = view.findViewById(R.id.layoutSheetsSection);
         if (layoutSheetsSection != null) {
-            layoutSheetsSection.setVisibility(View.VISIBLE);
+            layoutSheetsSection.setVisibility(session.isAdmin() ? View.VISIBLE : View.GONE);
         }
 
         if (!autoDarkHelper.isSupported()) {
