@@ -3,6 +3,10 @@ package com.its.laporlens.utils;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
 public class SessionManager {
     private static final String PREF_NAME = "LaporLensPrefs";
     private static final String KEY_IS_LOGGED_IN = "is_logged_in";
@@ -17,6 +21,7 @@ public class SessionManager {
             "https://script.google.com/macros/s/AKfycbwCEWP1m0L-hSNpi7VhFRw767LyN7xnNdlIb5WZXxCbaZEiIH9I7BoCaOyM9cFLZXDf/exec";
     private static final String KEY_LAST_LAT = "last_known_lat";
     private static final String KEY_LAST_LNG = "last_known_lng";
+    private static final String KEY_DELETED_KEYS = "deleted_report_keys";
 
     private final SharedPreferences pref;
     private final SharedPreferences.Editor editor;
@@ -46,9 +51,11 @@ public class SessionManager {
     public void logoutUser() {
         boolean autoDark = isAutoDarkMode();
         String sheetsUrl = getSheetsWebhookUrl();
+        Set<String> deletedKeys = new HashSet<>(pref.getStringSet(KEY_DELETED_KEYS, new HashSet<>()));
         editor.clear();
         editor.putBoolean(KEY_AUTO_DARK_MODE, autoDark);
         editor.putString(KEY_SHEETS_URL, sheetsUrl);
+        editor.putStringSet(KEY_DELETED_KEYS, deletedKeys);
         editor.apply();
     }
 
@@ -110,5 +117,26 @@ public class SessionManager {
         } catch (Exception e) {
             return 0.0;
         }
+    }
+
+    public void markReportDeleted(String title, String createdAt) {
+        Set<String> current = new HashSet<>(pref.getStringSet(KEY_DELETED_KEYS, new HashSet<>()));
+        String t = title != null ? title.trim().toLowerCase(Locale.US) : "";
+        String c = createdAt != null ? createdAt.trim() : "";
+        if (!t.isEmpty()) {
+            current.add(t + "|" + c);
+            current.add("TITLE:" + t);
+        }
+        editor.putStringSet(KEY_DELETED_KEYS, current);
+        editor.apply();
+    }
+
+    public boolean isReportDeleted(String title, String createdAt) {
+        Set<String> current = pref.getStringSet(KEY_DELETED_KEYS, null);
+        if (current == null || current.isEmpty()) return false;
+        String t = title != null ? title.trim().toLowerCase(Locale.US) : "";
+        String c = createdAt != null ? createdAt.trim() : "";
+        if (t.isEmpty()) return false;
+        return current.contains(t + "|" + c) || current.contains("TITLE:" + t);
     }
 }

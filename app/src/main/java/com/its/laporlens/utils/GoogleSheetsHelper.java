@@ -288,26 +288,50 @@ public class GoogleSheetsHelper {
 
     private static boolean sendJsonPost(String webhookUrl, String jsonBody) {
         HttpURLConnection conn = null;
+        HttpURLConnection redirectConn = null;
         try {
+            byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
+
             URL url = new URL(webhookUrl);
             conn = (HttpURLConnection) url.openConnection();
-            conn.setInstanceFollowRedirects(true);
+            // WAJIB false: Google Apps Script mengembalikan 302 setelah doPost selesai.
+            // Jika true, HttpURLConnection Android mengirim ulang POST ke URL redirect -> HTTP 405.
+            conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(15000);
+            conn.setRequestProperty("Accept", "application/json, text/plain, */*");
+            conn.setRequestProperty("User-Agent", "LaporLens-ITS/1.0");
+            conn.setFixedLengthStreamingMode(bytes.length);
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(20000);
             conn.setDoOutput(true);
 
             try (OutputStream os = conn.getOutputStream()) {
-                byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
                 os.write(bytes, 0, bytes.length);
+                os.flush();
             }
 
             int code = conn.getResponseCode();
-            return code == 200 || code == 201 || code == 302;
+            if (code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307 || code == 308) {
+                String location = conn.getHeaderField("Location");
+                if (location == null || location.trim().isEmpty()) return false;
+                if (location.contains("accounts.google.com") || location.contains("ServiceLogin")) return false;
+                redirectConn = (HttpURLConnection) new URL(location).openConnection();
+                redirectConn.setInstanceFollowRedirects(true);
+                redirectConn.setRequestMethod("GET");
+                redirectConn.setConnectTimeout(15000);
+                redirectConn.setReadTimeout(15000);
+                int rCode = redirectConn.getResponseCode();
+                return rCode == 200 || rCode == 201;
+            }
+            return code == 200 || code == 201;
         } catch (Exception e) {
             return false;
         } finally {
+            if (redirectConn != null) redirectConn.disconnect();
             if (conn != null) conn.disconnect();
         }
     }

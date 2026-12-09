@@ -202,24 +202,49 @@ public class MainActivity extends AppCompatActivity {
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < filteredReports.size()) {
                 Report target = filteredReports.get(position);
-                boolean canDelete = session.isAdmin()
-                        || (target.getReporterNrp() != null && target.getReporterNrp().equals(session.getNrp()));
-                if (!canDelete) {
+                if (!session.isAdmin()) {
                     Toast.makeText(MainActivity.this,
-                            "Hanya pelapor atau Admin yang dapat menghapus laporan ini", Toast.LENGTH_SHORT).show();
+                            "Hanya Admin yang dapat menghapus laporan", Toast.LENGTH_SHORT).show();
                     return true;
                 }
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("Hapus Laporan?")
                         .setMessage("Laporan \"" + target.getTitle() + "\" akan dihapus permanen dari HP dan Google Sheets.")
                         .setPositiveButton("Hapus", (dialog, which) -> {
+                            session.markReportDeleted(target.getTitle(), target.getCreatedAt());
                             db.deleteReport(target.getId());
+                            loadReports();
                             String sheetsUrl = session.getSheetsWebhookUrl();
                             if (sheetsUrl != null && !sheetsUrl.trim().isEmpty()) {
-                                GoogleSheetsHelper.deleteReportFromSheets(sheetsUrl, target, null);
+                                // Jeda auto-sync sementara agar polling tidak menarik balik laporan sebelum hapus Cloud selesai
+                                stopLiveAutoSyncPolling();
+                                isCloudSyncing = true;
+                                Toast.makeText(MainActivity.this, "Menghapus laporan dari HP & Cloud...", Toast.LENGTH_SHORT).show();
+                                GoogleSheetsHelper.deleteReportFromSheets(sheetsUrl, target, new GoogleSheetsHelper.SyncCallback() {
+                                    @Override
+                                    public void onSuccess(String message) {
+                                        isCloudSyncing = false;
+                                        if (!isFinishing() && !isDestroyed()) {
+                                            Toast.makeText(MainActivity.this, "Laporan dihapus permanen ✓", Toast.LENGTH_SHORT).show();
+                                            long interval = session.isAdmin() ? ADMIN_POLL_INTERVAL_MS : STUDENT_POLL_INTERVAL_MS;
+                                            autoSyncHandler.postDelayed(autoSyncRunnable, interval);
+                                        }
+                                    }
+
+                                    @Override
+                                    public void onError(String error) {
+                                        isCloudSyncing = false;
+                                        if (!isFinishing() && !isDestroyed()) {
+                                            Toast.makeText(MainActivity.this,
+                                                    "Terhapus di HP, gagal hapus di Sheets: " + error, Toast.LENGTH_LONG).show();
+                                            long interval = session.isAdmin() ? ADMIN_POLL_INTERVAL_MS : STUDENT_POLL_INTERVAL_MS;
+                                            autoSyncHandler.postDelayed(autoSyncRunnable, interval);
+                                        }
+                                    }
+                                });
+                            } else {
+                                Toast.makeText(MainActivity.this, "Laporan dihapus ✓", Toast.LENGTH_SHORT).show();
                             }
-                            Toast.makeText(MainActivity.this, "Laporan dihapus ✓", Toast.LENGTH_SHORT).show();
-                            loadReports();
                         })
                         .setNegativeButton("Batal", null)
                         .show();
@@ -669,6 +694,9 @@ public class MainActivity extends AppCompatActivity {
                         int updatedCount = 0;
 
                         for (Report cloudReport : cloudReports) {
+                            if (session.isReportDeleted(cloudReport.getTitle(), cloudReport.getCreatedAt())) {
+                                continue;
+                            }
                             DbHelper.UpsertResult res = db.upsertReportFromCloud(cloudReport);
                             if (res.action == DbHelper.UPSERT_INSERTED && res.reportId > 0) {
                                 Report saved = db.getReportById(res.reportId);
